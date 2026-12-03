@@ -38,7 +38,7 @@ const fields: Field[] = [
   {
     id: 'image', group: 'common', label: 'Docker image', required: true, value: 'ghcr.io/maastrichtu-ids/jupyterlab:latest',
     help: 'Check the description on the right for more details about available images.',
-    details: <>The label includes the application's name, for example <em>RStudio Docker image</em> or <em>Jupyter notebook Docker image</em>. It is pre-filled with the image maintained by the DSRI team. The template description on the right of the form lists the other images you can use.</>,
+    details: <>The label includes the application's name, for example <em>RStudio Docker image</em> or <em>Jupyter notebook Docker image</em>. It is pre-filled with the image maintained by the RCS team. The template description on the right of the form lists the other images you can use.</>,
   },
   {
     id: 'storage', group: 'common', label: 'Storage size', required: true, value: '10Gi',
@@ -57,7 +57,7 @@ const fields: Field[] = [
   {
     id: 'git-url', group: 'shared', label: 'Git repository URL', required: false, value: '',
     help: 'A git repository to clone in the workspace (optional).',
-    details: <>The repository is cloned when the workspace starts. If it contains a <code>requirements.txt</code> or <code>packages.txt</code>, those are installed automatically. Only works with the DSRI JupyterLab images.</>,
+    details: <>The repository is cloned when the workspace starts. If it contains a <code>requirements.txt</code> or <code>packages.txt</code>, those are installed automatically.</>,
     usedIn: 'JupyterLab',
     example: 'https://github.com/my-org/my-repo.git',
   },
