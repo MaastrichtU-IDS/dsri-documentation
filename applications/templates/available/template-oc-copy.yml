@@ -25,9 +25,12 @@ objects:
   kind: Pod
   metadata:
     name: ${NAME}
+    annotations:
+      io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
     labels:
       app: ${NAME}
   spec:
+    runtimeClassName: selinux
     securityContext:
       supplementalGroups: [100]
       fsGroupChangePolicy: OnRootMismatch
