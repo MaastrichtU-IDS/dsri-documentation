@@ -21,6 +21,7 @@ const categories: Category[] = [
       { name: 'RStudio', path: '/docs/deploy-rstudio' },
       { name: 'Visual Studio Code', path: '/docs/deploy-vscode' },
       { name: 'MATLAB', path: '/docs/deploy-matlab' },
+      { name: 'EESSI Terminal', path: '/docs/deploy-eessi' },
       { name: 'Ubuntu VNC Desktop', path: '/docs/deploy-ubuntu-desktop' },
     ],
   },
