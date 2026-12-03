@@ -60,6 +60,7 @@
         "id": "applications"
       },
       "items": [
+        "template-parameters",
         {
           "type": "category",
           "label": "Workspaces",
