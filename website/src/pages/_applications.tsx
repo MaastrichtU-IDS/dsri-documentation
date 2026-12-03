@@ -21,6 +21,7 @@ const categories: Category[] = [
       { name: 'RStudio', path: '/docs/deploy-rstudio' },
       { name: 'Visual Studio Code', path: '/docs/deploy-vscode' },
       { name: 'MATLAB', path: '/docs/deploy-matlab' },
+      { name: 'EESSI Terminal', path: '/docs/deploy-eessi' },
       { name: 'Ubuntu VNC Desktop', path: '/docs/deploy-ubuntu-desktop' },
     ],
   },
@@ -119,7 +120,7 @@ export default function Applications(): JSX.Element {
         </div>
         
         <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ifm-font-color-base)', borderTop: '1px solid var(--ifm-color-emphasis-300)', paddingTop: '10px' }}>
-          The form includes fields such as: <strong>Namespace</strong>, <strong>Application Name</strong>, <strong>Docker image</strong>, <strong>Storage size</strong>, and <strong>Password</strong>.
+          The form includes fields such as <strong>Namespace</strong>, <strong>Application name</strong>, <strong>Docker image</strong>, <strong>Storage size</strong> and <strong>Password</strong>. Not sure what to enter? See <a href="/docs/template-parameters" style={{ fontWeight: 600 }}>Template parameters</a>.
         </p>
       </div>
 
