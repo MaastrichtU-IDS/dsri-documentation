@@ -40,7 +40,11 @@ spec:
   maxFailedIndexes: 2
   ttlSecondsAfterFinished: 300 # 5 min after completion, job and pods get deleted.
   template:
+    metadata:
+      annotations:
+        io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
     spec:
+      runtimeClassName: selinux
       restartPolicy: Never
       containers:
       - name: run

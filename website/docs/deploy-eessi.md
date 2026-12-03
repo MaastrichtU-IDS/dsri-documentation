@@ -132,7 +132,12 @@ spec:
   backoffLimit: 1
   ttlSecondsAfterFinished: 86400
   template:
+    metadata:
+      annotations:
+        io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+  template:
     spec:
+      runtimeClassName: selinux
       restartPolicy: Never
       containers:
         - name: job
