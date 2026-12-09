@@ -1,0 +1,705 @@
+---
+kind: Template
+apiVersion: template.openshift.io/v1
+metadata:
+  name: asreview-lab
+  annotations:
+    openshift.io/display-name: ASReview LAB
+    description: >-
+      ASReview LAB server using the official image (ghcr.io/asreview/asreview),
+      with user authentication backed by PostgreSQL.
+    iconClass: icon-python
+    tags: asreview,postgresql,python
+    openshift.io/provider-display-name: Research Computing Support, UM
+    openshift.io/documentation-url: https://maastrichtu-ids.github.io/dsri-documentation/docs/
+    openshift.io/support-url: https://maastrichtu-ids.github.io/dsri-documentation/help
+labels:
+  template: template-asreview
+  app: ${APP_NAME}
+ 
+parameters:
+  - name: APP_NAME
+    displayName: Application name
+    description: Prefix for all created resources
+    value: asreview
+    required: true
+  - name: ASREVIEW_IMAGE
+    displayName: ASReview image
+    description: Official image; use a version tag rather than latest
+    value: ghcr.io/asreview/asreview:v3.0.8
+    required: true
+  - name: ASREVIEW_STORAGE_SIZE
+    displayName: ASReview project storage size
+    value: 10Gi
+    required: true
+  - name: POSTGRES_STORAGE_SIZE
+    displayName: PostgreSQL storage size
+    value: 5Gi
+    required: true
+ 
+  # Custom parameters
+  - name: ASREVIEW_EMAIL_1
+    displayName: Email user 1
+    description: >-
+      Login for user 1. Must look like an email address; never used to send mail.
+    value: asreview1@unimaas.nl
+    required: true
+  - name: ASREVIEW_PASSWORD_1
+    displayName: Password user 1
+    description: >-
+      Also the FileBrowser password (user: admin). Min. 8 characters with an
+      uppercase letter, a lowercase letter and a digit. Generated if left empty
+      (stored in the <app-name>-secrets secret). Only applied on first start.
+    generate: expression
+    from: "[A-Z]{4}[a-z]{8}[0-9]{4}"
+    required: true
+  - name: ASREVIEW_EMAIL_2
+    displayName: Email user 2
+    description: >-
+      Login for user 2. Must look like an email address; never used to send mail.
+    value: asreview2@unimaas.nl
+    required: true
+  - name: ASREVIEW_PASSWORD_2
+    displayName: Password user 2
+    description: >-
+      Min. 8 characters with an
+      uppercase letter, a lowercase letter and a digit. Generated if left empty
+      (stored in the <app-name>-secrets secret). Only applied on first start.
+    generate: expression
+    from: "[A-Z]{4}[a-z]{8}[0-9]{4}"
+    required: true
+  - name: ASREVIEW_EMAIL_3
+    displayName: Email user 3
+    description: >-
+      Login for user 3. Must look like an email address; never used to send mail.
+    value: asreview3@unimaas.nl
+    required: true
+  - name: ASREVIEW_PASSWORD_3
+    displayName: Password user 3
+    description: >-
+      Min. 8 characters with an
+      uppercase letter, a lowercase letter and a digit. Generated if left empty
+      (stored in the <app-name>-secrets secret). Only applied on first start.
+    generate: expression
+    from: "[A-Z]{4}[a-z]{8}[0-9]{4}"
+    required: true
+  - name: ASREVIEW_EMAIL_4
+    displayName: Email user 4
+    description: >-
+      Login for user 4. Must look like an email address; never used to send mail.
+    value: asreview4@unimaas.nl
+    required: true
+  - name: ASREVIEW_PASSWORD_4
+    displayName: Password user 4
+    description: >-
+      Min. 8 characters with an
+      uppercase letter, a lowercase letter and a digit. Generated if left empty
+      (stored in the <app-name>-secrets secret). Only applied on first start.
+    generate: expression
+    from: "[A-Z]{4}[a-z]{8}[0-9]{4}"
+    required: true
+  - name: GUNICORN_WORKERS
+    displayName: Gunicorn workers
+    value: "4"
+    required: true
+  - name: ASREVIEW_CPU_LIMIT
+    displayName: ASReview CPU limit
+    value: "2"
+    required: true
+  - name: ASREVIEW_MEMORY_LIMIT
+    displayName: ASReview memory limit
+    description: Model training runs in this pod; upstream recommends ~8Gi for production
+    value: 4Gi
+    required: true
+ 
+objects:
+  # ---------------------------------------------------------------------------
+  # Persistent storage
+  # ---------------------------------------------------------------------------
+  - kind: PersistentVolumeClaim
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-postgres
+    spec:
+      accessModes:
+        - ReadWriteOnce
+      resources:
+        requests:
+          storage: ${POSTGRES_STORAGE_SIZE}
+      storageClassName: ocs-storagecluster-ceph-rbd
+ 
+  - kind: PersistentVolumeClaim
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-projects
+    spec:
+      accessModes:
+        - ReadWriteMany
+      resources:
+        requests:
+          storage: ${ASREVIEW_STORAGE_SIZE}
+      storageClassName: ocs-storagecluster-cephfs
+ 
+  # ---------------------------------------------------------------------------
+  # Services
+  # ---------------------------------------------------------------------------
+  - kind: Service
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-postgres
+    spec:
+      selector:
+        app: ${APP_NAME}
+        component: postgres
+      ports:
+        - name: postgresql
+          protocol: TCP
+          port: 5432
+          targetPort: 5432
+ 
+  - kind: Service
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}
+    spec:
+      selector:
+        app: ${APP_NAME}
+        component: asreview
+      ports:
+        - name: http
+          protocol: TCP
+          port: 5006
+          targetPort: 5006
+ 
+  - kind: Service
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-filebrowser
+    spec:
+      selector:
+        app: ${APP_NAME}
+        component: filebrowser
+      ports:
+        - name: http
+          protocol: TCP
+          port: 80
+          targetPort: 80
+ 
+  # ---------------------------------------------------------------------------
+  # Routes
+  # ---------------------------------------------------------------------------
+  - kind: Route
+    apiVersion: route.openshift.io/v1
+    metadata:
+      name: ${APP_NAME}
+      annotations:
+        haproxy.router.openshift.io/timeout: 5m
+    spec:
+      host: ""
+      to:
+        kind: Service
+        name: ${APP_NAME}
+      port:
+        targetPort: http
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+ 
+  - kind: Route
+    apiVersion: route.openshift.io/v1
+    metadata:
+      name: ${APP_NAME}-filebrowser
+      annotations:
+        haproxy.router.openshift.io/timeout: 5m
+    spec:
+      to:
+        kind: Service
+        name: ${APP_NAME}-filebrowser
+      port:
+        targetPort: http
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+ 
+  # ---------------------------------------------------------------------------
+  # Secrets and config
+  # ---------------------------------------------------------------------------
+  - kind: Secret
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-postgres
+    type: Opaque
+    stringData:
+      username: "asreview_user"
+      database: "asreview"
+ 
+  - kind: Secret
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-secrets
+    type: Opaque
+    stringData:
+      email-1: ${ASREVIEW_EMAIL_1}
+      password-1: ${ASREVIEW_PASSWORD_1}
+      email-2: ${ASREVIEW_EMAIL_2}
+      password-2: ${ASREVIEW_PASSWORD_2}
+      email-3: ${ASREVIEW_EMAIL_3}
+      password-3: ${ASREVIEW_PASSWORD_3}
+      email-4: ${ASREVIEW_EMAIL_4}
+      password-4: ${ASREVIEW_PASSWORD_4}
+ 
+  - kind: ConfigMap
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-config
+    data:
+      asreview_config.toml: |
+        DEBUG = false
+ 
+        # Served over HTTPS via the edge-terminated route
+        SESSION_COOKIE_SECURE = true
+        REMEMBER_COOKIE_SECURE = true
+        SESSION_COOKIE_SAMESITE = "Lax"
+ 
+  # ---------------------------------------------------------------------------
+  # Secret generator: creates <app-name>-generated (keys + Postgres password)
+  # ---------------------------------------------------------------------------
+  - kind: ServiceAccount
+    apiVersion: v1
+    metadata:
+      name: ${APP_NAME}-secret-generator
+ 
+  - kind: Role
+    apiVersion: rbac.authorization.k8s.io/v1
+    metadata:
+      name: ${APP_NAME}-secret-generator
+    rules:
+      - apiGroups: [""]
+        resources: ["secrets"]
+        verbs: ["create"]
+ 
+  - kind: RoleBinding
+    apiVersion: rbac.authorization.k8s.io/v1
+    metadata:
+      name: ${APP_NAME}-secret-generator
+    roleRef:
+      apiGroup: rbac.authorization.k8s.io
+      kind: Role
+      name: ${APP_NAME}-secret-generator
+    subjects:
+      - kind: ServiceAccount
+        name: ${APP_NAME}-secret-generator
+ 
+  - kind: Job
+    apiVersion: batch/v1
+    metadata:
+      name: ${APP_NAME}-secret-generator
+    spec:
+      backoffLimit: 6
+      ttlSecondsAfterFinished: 200
+      template:
+        metadata:
+          labels:
+            app: ${APP_NAME}
+            component: secret-generator
+        spec:
+          serviceAccountName: ${APP_NAME}-secret-generator
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: generate
+              image: ${ASREVIEW_IMAGE}
+              command: ["python", "-c"]
+              args:
+                - |
+                  import json, secrets, ssl, string, urllib.request, urllib.error
+                  sa = "/var/run/secrets/kubernetes.io/serviceaccount"
+                  ns = open(f"{sa}/namespace").read().strip()
+                  token = open(f"{sa}/token").read().strip()
+                  chars = string.ascii_letters + string.digits
+                  gen = lambda n: "".join(secrets.choice(chars) for _ in range(n))
+                  name = "${APP_NAME}-generated"
+                  body = {
+                      "apiVersion": "v1", "kind": "Secret", "type": "Opaque",
+                      "metadata": {"name": name, "labels": {"app": "${APP_NAME}"}},
+                      "stringData": {"secret-key": gen(64), "password-salt": gen(32), "postgres-password": gen(32)},
+                  }
+                  req = urllib.request.Request(
+                      f"https://kubernetes.default.svc/api/v1/namespaces/{ns}/secrets",
+                      data=json.dumps(body).encode(), method="POST",
+                      headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+                  opener = urllib.request.build_opener(
+                      urllib.request.ProxyHandler({}),
+                      urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=f"{sa}/ca.crt")))
+                  try:
+                      opener.open(req)
+                      print(f"Created secret {name}")
+                  except urllib.error.HTTPError as e:
+                      if e.code != 409:
+                          raise
+                      print(f"Secret {name} already exists, leaving it untouched")
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: ["ALL"]
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                  ephemeral-storage: 64Mi
+                limits:
+                  cpu: 200m
+                  memory: 128Mi
+                  ephemeral-storage: 256Mi
+ 
+  # ---------------------------------------------------------------------------
+  # Deployments
+  # ---------------------------------------------------------------------------
+  - kind: Deployment
+    apiVersion: apps/v1
+    metadata:
+      name: ${APP_NAME}-postgres
+      labels:
+        component: postgres
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: ${APP_NAME}
+          component: postgres
+      template:
+        metadata:
+          labels:
+            app: ${APP_NAME}
+            component: postgres
+        spec:
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: ${APP_NAME}-postgres
+          containers:
+            - name: postgres
+              image: docker.io/library/postgres:16
+              ports:
+                - name: postgresql
+                  containerPort: 5432
+                  protocol: TCP
+              volumeMounts:
+                - name: data
+                  mountPath: /var/lib/postgresql/data
+              env:
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-postgres
+                      key: username
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-generated
+                      key: postgres-password
+                - name: POSTGRES_DB
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-postgres
+                      key: database
+                # Subdirectory so initdb owns it (volume root is not writable/empty)
+                - name: PGDATA
+                  value: /var/lib/postgresql/data/pgdata
+              readinessProbe:
+                exec:
+                  command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+                initialDelaySeconds: 5
+                periodSeconds: 5
+                timeoutSeconds: 5
+              livenessProbe:
+                exec:
+                  command: ["/bin/sh", "-c", "pg_isready -h 127.0.0.1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+                initialDelaySeconds: 30
+                periodSeconds: 10
+                timeoutSeconds: 5
+                failureThreshold: 5
+              resources:
+                requests:
+                  cpu: 200m
+                  memory: 512Mi
+                  ephemeral-storage: 256Mi
+                limits:
+                  cpu: '1'
+                  memory: 1Gi
+                  ephemeral-storage: 2Gi
+ 
+  - kind: Deployment
+    apiVersion: apps/v1
+    metadata:
+      name: ${APP_NAME}
+      labels:
+        component: asreview
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: ${APP_NAME}
+          component: asreview
+      template:
+        metadata:
+          labels:
+            app: ${APP_NAME}
+            component: asreview
+        spec:
+          serviceAccountName: anyuid
+          volumes:
+            - name: projects
+              persistentVolumeClaim:
+                claimName: ${APP_NAME}-projects
+            - name: config
+              configMap:
+                name: ${APP_NAME}-config
+          initContainers:
+            - name: init-dirs
+              image: ${ASREVIEW_IMAGE}
+              command: ["sh", "-c"]
+              args:
+                - mkdir -p /pvc/asreview /pvc/persistent/source /pvc/persistent/results /pvc/persistent/scripts && chmod 777 /pvc/persistent/source /pvc/persistent/results /pvc/persistent/scripts
+              securityContext:
+                runAsUser: 0
+              volumeMounts:
+                - name: projects
+                  mountPath: /pvc
+          containers:
+            - name: asreview
+              image: ${ASREVIEW_IMAGE}
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                runAsUser: 0
+              ports:
+                - name: http
+                  containerPort: 5006
+                  protocol: TCP
+              volumeMounts:
+                - name: projects
+                  mountPath: /project_folder
+                  subPath: asreview
+                - name: projects
+                  mountPath: /persistent
+                  subPath: persistent
+                - name: config
+                  mountPath: /config
+                  readOnly: true
+              env:
+                - name: POSTGRES_HOST
+                  value: ${APP_NAME}-postgres
+                - name: POSTGRES_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-postgres
+                      key: username
+                - name: POSTGRES_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-generated
+                      key: postgres-password
+                - name: POSTGRES_DB
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-postgres
+                      key: database
+                - name: ASREVIEW_LAB_SQLALCHEMY_DATABASE_URI
+                  value: postgresql+psycopg2://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@$(POSTGRES_HOST):5432/$(POSTGRES_DB)
+                - name: ASREVIEW_LAB_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-generated
+                      key: secret-key
+                - name: ASREVIEW_LAB_SECURITY_PASSWORD_SALT
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-generated
+                      key: password-salt
+                - name: ASREVIEW_LAB_AUTHENTICATION
+                  value: "true"
+                - name: ASREVIEW_LAB_ALLOW_ACCOUNT_CREATION
+                  value: "false"
+                - name: ASREVIEW_EMAIL_1
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: email-1
+                - name: ASREVIEW_PASSWORD_1
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: password-1
+                - name: ASREVIEW_EMAIL_2
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: email-2
+                - name: ASREVIEW_PASSWORD_2
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: password-2
+                - name: ASREVIEW_EMAIL_3
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: email-3
+                - name: ASREVIEW_PASSWORD_3
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: password-3
+                - name: ASREVIEW_EMAIL_4
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: email-4
+                - name: ASREVIEW_PASSWORD_4
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: password-4
+                - name: ASREVIEW_AFFILIATION
+                  value: "Maastricht University"
+                - name: ASREVIEW_LAB_API_URL
+                  value: /
+                - name: ASREVIEW_LAB_CONFIG_PATH
+                  value: /config/asreview_config.toml
+                - name: ASREVIEW_PATH
+                  value: /project_folder
+                - name: WORKERS
+                  value: ${GUNICORN_WORKERS}
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -e
+                  echo "Waiting for PostgreSQL at $POSTGRES_HOST:5432..."
+                  until python -c "import socket,os; socket.create_connection((os.environ['POSTGRES_HOST'], 5432), 2)" 2>/dev/null; do
+                    sleep 2
+                  done
+                  echo "Creating/updating auth database..."
+                  asreview auth-tool create-db
+                  echo "Ensuring the 4 user accounts exist (existing emails are skipped)..."
+                  USERS_JSON="$(python -c 'import json,os; e=os.environ; print(json.dumps([{"email": e[f"ASREVIEW_EMAIL_{i}"].strip(), "name": f"ASReview User {i}", "affiliation": e["ASREVIEW_AFFILIATION"], "password": e[f"ASREVIEW_PASSWORD_{i}"]} for i in range(1, 5)]))')"
+                  python -c 'import json,sys; print("Accounts:", ", ".join(u["email"] for u in json.loads(sys.argv[1])))' "$USERS_JSON"
+                  asreview auth-tool add-users -j "$USERS_JSON"
+                  echo "Starting task manager..."
+                  asreview task-manager &
+                  echo "Starting Gunicorn with $WORKERS workers..."
+                  exec gunicorn -w "$WORKERS" -b 0.0.0.0:5006 --timeout 300 "asreview.webapp.app:create_app()"
+              startupProbe:
+                httpGet:
+                  path: /signin
+                  port: http
+                periodSeconds: 10
+                failureThreshold: 30
+              readinessProbe:
+                httpGet:
+                  path: /signin
+                  port: http
+                periodSeconds: 10
+                timeoutSeconds: 5
+              livenessProbe:
+                httpGet:
+                  path: /signin
+                  port: http
+                periodSeconds: 20
+                timeoutSeconds: 5
+                failureThreshold: 3
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 1Gi
+                  ephemeral-storage: 1Gi
+                limits:
+                  cpu: ${ASREVIEW_CPU_LIMIT}
+                  memory: ${ASREVIEW_MEMORY_LIMIT}
+                  ephemeral-storage: 10Gi
+ 
+  # FileBrowser: only the persistent/ folder of the shared (RWX) PVC
+  - kind: Deployment
+    apiVersion: apps/v1
+    metadata:
+      name: ${APP_NAME}-filebrowser
+      labels:
+        component: filebrowser
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: ${APP_NAME}
+          component: filebrowser
+      template:
+        metadata:
+          annotations:
+            io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+          labels:
+            app: ${APP_NAME}
+            component: filebrowser
+        spec:
+          runtimeClassName: selinux
+          serviceAccountName: anyuid
+          automountServiceAccountToken: false
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: ${APP_NAME}-projects
+            - name: filebrowser-db
+              emptyDir: {}
+          initContainers:
+            - name: init-filebrowser-db
+              image: ghcr.io/maastrichtu-ids/filebrowser:v2.11.0
+              args: ["-d", "/database/filebrowser.db", "config", "init"]
+              volumeMounts:
+                - name: filebrowser-db
+                  mountPath: /database
+            - name: init-filebrowser-user
+              image: ghcr.io/maastrichtu-ids/filebrowser:v2.11.0
+              args: ["-d", "/database/filebrowser.db", "users", "add", "admin", "$(PASSWORD)", "--perm.admin"]
+              env:
+                - name: PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: ${APP_NAME}-secrets
+                      key: password-1
+              volumeMounts:
+                - name: filebrowser-db
+                  mountPath: /database
+          containers:
+            - name: filebrowser
+              image: ghcr.io/maastrichtu-ids/filebrowser:v2.11.0
+              imagePullPolicy: IfNotPresent
+              args: ["--root", "/persistent", "--database", "/database/filebrowser.db"]
+              ports:
+                - name: http
+                  containerPort: 80
+                  protocol: TCP
+              volumeMounts:
+                - name: data
+                  mountPath: /persistent
+                  subPath: persistent
+                - name: filebrowser-db
+                  mountPath: /database
+              readinessProbe:
+                tcpSocket:
+                  port: http
+                periodSeconds: 10
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                  ephemeral-storage: 16Mi
+                limits:
+                  cpu: '1'
+                  memory: 2Gi
+                  ephemeral-storage: 64Mi
