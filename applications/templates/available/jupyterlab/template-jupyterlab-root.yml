@@ -4,7 +4,7 @@ apiVersion: template.openshift.io/v1
 metadata:
   name: jupyterlab-root
   annotations:
-    openshift.io/display-name: JupyterLab
+    openshift.io/display-name: JupyterLab (with FileBrowser)
     description: |-
       Start JupyterLab images based on the official Docker stack, as the `jovyan` user, with sudo privileges to install anything you need.
 
@@ -32,6 +32,11 @@ metadata:
 
       📂 Use the persistent folder in the workspace of the JupyterLab UI (usually /home/jovyan/work/persistent folder) to store your data in the persistent storage automatically created
       You can find the persistent storage in the DSRI web UI, go to Search > Resources > Persistent Volume Claim.
+
+      📂 A FileBrowser is co-deployed to manage your files via a web UI.
+      Login with admin and the same password you set for JupyterLab.
+      The storage is organised as /persistent/source, /persistent/results, /persistent/scripts.      
+      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected, you can acknowledge it, and the notice does not appear again after a restart.
 
       🗑️ Use this command with your application name to delete completely your application and its persistent volumes:
       oc delete all,pvc,secret,configmaps,serviceaccount,rolebinding --selector app=$APPLICATION_NAME
@@ -61,10 +66,10 @@ parameters:
     required: true
   - name: PASSWORD
     displayName: JupyterLab UI Password
-    description: The password/token to access the JupyterLab web UI
+    description: The password/token to access the JupyterLab web UI (also used as the admin password of the FileBrowser)
     required: true
 
-  #Custom parameters  
+  #Custom parameters
   - name: GIT_URL
     displayName: URL of a git repository to clone in the workspace (optional)
     description: It will be automatically cloned, then requirements.txt and packages.txt will be automatically installed if presents. Only works for images based on the official images
@@ -78,6 +83,11 @@ parameters:
     displayName: Git email
     description: Email used to automatically define git config --global user.email
     value: default@maastrichtuniversity.nl
+    required: true
+  - name: FILEBROWSER_IMAGE
+    displayName: FileBrowser image
+    description: Docker image used for the FileBrowser.
+    value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
     required: true
 
 objects:
@@ -172,6 +182,13 @@ objects:
             - name: data
               persistentVolumeClaim:
                 claimName: "${APPLICATION_NAME}"
+          initContainers:
+            - name: init-dirs
+              image: busybox
+              command: ["sh", "-c", "mkdir -p /persistent/source /persistent/results /persistent/scripts && chmod -R 777 /persistent"]
+              volumeMounts:
+                - name: data
+                  mountPath: /persistent
           containers:
             - name: "${APPLICATION_NAME}"
               image: "${APPLICATION_IMAGE}"
@@ -222,3 +239,126 @@ objects:
                   cpu: '32'
                   memory: 200Gi
                   ephemeral-storage: 50Gi
+
+  # FileBrowser deployed alongside JupyterLab, on the same persistent storage
+  - kind: ConfigMap
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser-config"
+      labels:
+        app: "${APPLICATION_NAME}"
+        template: jupyterlab-root
+    data:
+      config.yaml: |
+        http:
+          port: 8080
+        server:
+          sources:
+            - path: "/persistent"
+              name: "Files"
+        auth:
+          methods:
+            password:
+              enabled: true
+
+  - kind: Service
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+        template: jupyterlab-root
+    spec:
+      selector:
+        app: "${APPLICATION_NAME}-filebrowser"
+      ports:
+        - name: "80-tcp"
+          protocol: TCP
+          port: 80
+          targetPort: 8080
+
+  - kind: Route
+    apiVersion: route.openshift.io/v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+        template: jupyterlab-root
+    spec:
+      to:
+        kind: Service
+        name: "${APPLICATION_NAME}-filebrowser"
+      port:
+        targetPort: "80-tcp"
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+
+  - kind: Deployment
+    apiVersion: apps/v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+        template: jupyterlab-root
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: "${APPLICATION_NAME}-filebrowser"
+      template:
+        metadata:
+          annotations:
+            io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+          labels:
+            app: "${APPLICATION_NAME}-filebrowser"
+            deployment: "${APPLICATION_NAME}-filebrowser"
+        spec:
+          runtimeClassName: selinux
+          serviceAccountName: "anyuid"
+          automountServiceAccountToken: false
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: "${APPLICATION_NAME}"
+            - name: config
+              configMap:
+                name: "${APPLICATION_NAME}-filebrowser-config"
+          containers:
+            - name: filebrowser
+              image: "${FILEBROWSER_IMAGE}"
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                runAsUser: 0
+              env:
+                - name: FILEBROWSER_CONFIG
+                  value: /config/config.yaml
+                - name: FILEBROWSER_DATABASE_PATH
+                  value: /home/filebrowser/data/filebrowser.sqlite
+                - name: FILEBROWSER_ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      key: application-password
+                      name: "${APPLICATION_NAME}"
+              ports:
+                - containerPort: 8080
+                  protocol: TCP
+              volumeMounts:
+                - name: data
+                  mountPath: /persistent
+                - name: config
+                  mountPath: /config
+                - name: data
+                  mountPath: /home/filebrowser/data
+                  subPath: .filebrowser-db
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                  ephemeral-storage: 1Gi
+                limits:
+                  cpu: '1'
+                  memory: 2Gi
+                  ephemeral-storage: 5Gi
