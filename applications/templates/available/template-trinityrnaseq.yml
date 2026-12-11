@@ -4,7 +4,7 @@ apiVersion: template.openshift.io/v1
 metadata:
   name: trinityrnaseq
   annotations:
-    openshift.io/display-name: Trinity RNA-Seq
+    openshift.io/display-name: Trinity RNA-Seq and FileBrowser
     description: |-
       Start trinityrnaseq with the 'root' user which has sudo permissions to install anything.
 
@@ -12,6 +12,10 @@ metadata:
       You can find the persistent storage in the DSRI web UI, go to Administrator view > Storage > Persistent Volume Claims
       🔗 We enabled the port 8787 in the trinityrnaseq container if you need to deploy applications
       
+      📁 A FileBrowser is deployed next to trinityrnaseq and uses the same persistent storage (the `/usr/local/src/work` folder in trinityrnaseq). Open it from its own URL (the route named after your application with -filebrowser at the end) and log in with the user `admin` and the password you defined when starting the application.
+      The folders `source`, `results` and `scripts` are created automatically in the persistent storage, and are shared between trinityrnaseq and the FileBrowser.
+      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected and you can acknowledge it. The notice can appear again after a restart.
+
       Image from https://github.com/trinityrnaseq/trinityrnaseq, hosted in the GitHub Container Registry.
     iconClass: icon-scala
     tags: trinityrnaseq,persistent,omics
@@ -42,6 +46,15 @@ parameters:
   displayName: Storage size
   description: Size of the storage used for the notebook (approximate).
   value: 10Gi
+  required: true
+- name: PASSWORD
+  displayName: FileBrowser password
+  description: The password of the FileBrowser (user admin)
+  required: true
+- name: FILEBROWSER_IMAGE
+  displayName: FileBrowser Docker image
+  description: Docker image used for the FileBrowser
+  value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
   required: true
 
 objects:
@@ -87,6 +100,16 @@ objects:
         - name: data
           persistentVolumeClaim:
             claimName: "${APPLICATION_NAME}"
+        initContainers:
+        - name: init-dirs
+          image: busybox
+          command:
+          - sh
+          - -c
+          - mkdir -p /persistent/source /persistent/results /persistent/scripts && chmod -R 777 /persistent
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
         containers:
         - name: "${APPLICATION_NAME}"
           image: "${APPLICATION_IMAGE}"
@@ -108,3 +131,137 @@ objects:
           - name: data
             mountPath: "/usr/local/src/work"
         automountServiceAccountToken: false
+
+# Password of the FileBrowser
+- kind: Secret
+  apiVersion: v1
+  metadata:
+    name: "${APPLICATION_NAME}"
+    labels:
+      app: "${APPLICATION_NAME}"
+  stringData:
+    application-password: "${PASSWORD}"
+
+# FileBrowser sharing the same persistent storage
+- kind: ConfigMap
+  apiVersion: v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser-config"
+    labels:
+      app: "${APPLICATION_NAME}"
+  data:
+    config.yaml: |
+      http:
+        port: 8080
+      server:
+        sources:
+          - path: "/persistent"
+            name: "Files"
+      auth:
+        methods:
+          password:
+            enabled: true
+
+- kind: Service
+  apiVersion: v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    ports:
+    - name: 8080-tcp
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+    selector:
+      app: "${APPLICATION_NAME}-filebrowser"
+      deployment: "${APPLICATION_NAME}-filebrowser"
+
+- kind: Route
+  apiVersion: route.openshift.io/v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    host: ''
+    to:
+      kind: Service
+      name: "${APPLICATION_NAME}-filebrowser"
+      weight: 100
+    port:
+      targetPort: 8080-tcp
+    tls:
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect
+
+- kind: Deployment
+  apiVersion: apps/v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    strategy:
+      type: Recreate
+    replicas: 1
+    selector:
+      matchLabels:
+        app: "${APPLICATION_NAME}-filebrowser"
+        deployment: "${APPLICATION_NAME}-filebrowser"
+    template:
+      metadata:
+        annotations:
+          io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+        labels:
+          app: "${APPLICATION_NAME}-filebrowser"
+          deployment: "${APPLICATION_NAME}-filebrowser"
+      spec:
+        runtimeClassName: selinux
+        serviceAccountName: anyuid
+        automountServiceAccountToken: false
+        volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: "${APPLICATION_NAME}"
+        - name: config
+          configMap:
+            name: "${APPLICATION_NAME}-filebrowser-config"
+        - name: filebrowser-state
+          emptyDir: {}
+        containers:
+        - name: filebrowser
+          image: "${FILEBROWSER_IMAGE}"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+          ports:
+          - containerPort: 8080
+            protocol: TCP
+          resources:
+            limits:
+              cpu: '1'
+              memory: 2Gi
+              ephemeral-storage: 5Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 1Gi
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
+          - name: config
+            mountPath: /config
+          - name: filebrowser-state
+            mountPath: /home/filebrowser/data
+          env:
+          - name: FILEBROWSER_CONFIG
+            value: /config/config.yaml
+          - name: FILEBROWSER_DATABASE_PATH
+            value: /home/filebrowser/data/filebrowser.sqlite
+          - name: FILEBROWSER_ADMIN_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                key: application-password
+                name: "${APPLICATION_NAME}"

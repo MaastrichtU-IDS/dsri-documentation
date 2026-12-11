@@ -4,7 +4,7 @@ apiVersion: template.openshift.io/v1
 metadata:
   name: rstudio-root-existing-pvc
   annotations:
-    openshift.io/display-name: RStudio on existing storage
+    openshift.io/display-name: RStudio on existing storage and FileBrowser
     description: |-
       Start RStudio with the 'root' as username which has root permissions (sudo), and with an existing Persistent Volume Claim (PVC). Find the list of PVC in Search > Resources > Persistent Volume Claim.
 
@@ -15,6 +15,10 @@ metadata:
       📂 Use the /root/persistent folder to store your data in the existing persistent storage.
       R packages, temporary files and RStudio session state are also stored there.
       You can find the persistent storage in the DSRI web UI, go to Administrator view > Storage > Persistent Volume Claims
+
+      📁 A FileBrowser is deployed next to RStudio and uses the same persistent storage. Open it from its own URL (the route named after your application with -filebrowser at the end) and log in with the user `admin` and the same password as RStudio.
+      The folders `source`, `results` and `scripts` are created automatically in the persistent storage (/root/persistent in RStudio), and are shared between RStudio and the FileBrowser.
+      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected and you can acknowledge it. The notice can appear again after a restart.
     iconClass: icon-play
     tags: R,rstudio,root,persistent
     openshift.io/provider-display-name: Research Computing Support, UM
@@ -40,13 +44,18 @@ parameters:
   required: true
 - name: PASSWORD
   displayName: RStudio password
-  description: The password of the RStudio user.
+  description: The password of the RStudio user (also used as the admin password of the FileBrowser).
   required: true
 - name: OPENBLAS_NUM_THREADS
   displayName: Number of threads for OpenBLAS
   description: Restricting the number of thread allocated to OpenBLAS can speed up computations using OpenBLAS (leave empty for default 64)
   value: "1"
   required: false
+- name: FILEBROWSER_IMAGE
+  displayName: FileBrowser Docker image
+  description: Docker image used for the FileBrowser
+  value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
+  required: true
 
 objects:
 - kind: Service
@@ -201,6 +210,15 @@ objects:
             name: "${APPLICATION_NAME}-rstudio-prefs"
         # Create the persistent directories before RStudio starts
         initContainers:
+        - name: init-dirs
+          image: busybox
+          command:
+          - sh
+          - -c
+          - mkdir -p /persistent/source /persistent/results /persistent/scripts && chmod -R 777 /persistent
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
         - name: init-persistent-dirs
           image: ${APPLICATION_IMAGE}
           command:
@@ -259,3 +277,127 @@ objects:
             value: /root/persistent/.rstudio-data
           - name: XDG_CACHE_HOME
             value: /root/persistent/.cache
+
+# FileBrowser sharing the same persistent storage
+- kind: ConfigMap
+  apiVersion: v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser-config"
+    labels:
+      app: "${APPLICATION_NAME}"
+  data:
+    config.yaml: |
+      http:
+        port: 8080
+      server:
+        sources:
+          - path: "/persistent"
+            name: "Files"
+      auth:
+        methods:
+          password:
+            enabled: true
+
+- kind: Service
+  apiVersion: v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    ports:
+    - name: 8080-tcp
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+    selector:
+      app: "${APPLICATION_NAME}-filebrowser"
+      deployment: "${APPLICATION_NAME}-filebrowser"
+
+- kind: Route
+  apiVersion: route.openshift.io/v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    host: ''
+    to:
+      kind: Service
+      name: "${APPLICATION_NAME}-filebrowser"
+      weight: 100
+    port:
+      targetPort: 8080-tcp
+    tls:
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect
+
+- kind: Deployment
+  apiVersion: apps/v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    strategy:
+      type: Recreate
+    replicas: 1
+    selector:
+      matchLabels:
+        app: "${APPLICATION_NAME}-filebrowser"
+        deployment: "${APPLICATION_NAME}-filebrowser"
+    template:
+      metadata:
+        annotations:
+          io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+        labels:
+          app: "${APPLICATION_NAME}-filebrowser"
+          deployment: "${APPLICATION_NAME}-filebrowser"
+      spec:
+        runtimeClassName: selinux
+        serviceAccountName: anyuid
+        automountServiceAccountToken: false
+        volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: "${PERSISTENT_VOLUME_CLAIM}"
+        - name: config
+          configMap:
+            name: "${APPLICATION_NAME}-filebrowser-config"
+        - name: filebrowser-state
+          emptyDir: {}
+        containers:
+        - name: filebrowser
+          image: "${FILEBROWSER_IMAGE}"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+          ports:
+          - containerPort: 8080
+            protocol: TCP
+          resources:
+            limits:
+              cpu: '1'
+              memory: 2Gi
+              ephemeral-storage: 5Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 1Gi
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
+          - name: config
+            mountPath: /config
+          - name: filebrowser-state
+            mountPath: /home/filebrowser/data
+          env:
+          - name: FILEBROWSER_CONFIG
+            value: /config/config.yaml
+          - name: FILEBROWSER_DATABASE_PATH
+            value: /home/filebrowser/data/filebrowser.sqlite
+          - name: FILEBROWSER_ADMIN_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                key: application-password
+                name: "${APPLICATION_NAME}"

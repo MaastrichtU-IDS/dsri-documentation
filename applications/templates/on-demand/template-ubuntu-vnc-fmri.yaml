@@ -4,7 +4,7 @@ apiVersion: template.openshift.io/v1
 metadata:
   name: ubuntu-vnc-fmri
   annotations:
-    openshift.io/display-name: Ubuntu VNC for fMRI Preprocessing
+    openshift.io/display-name: Ubuntu VNC for fMRI Preprocessing and FileBrowser
     description: |-
       A complete Ubuntu 22.04 workstation pre-loaded with FSL, ANTs, and Jupyterlab. 
       Optimized for fMRI preprocessing workflows.
@@ -19,6 +19,10 @@ metadata:
 
       👤 You will be the `root` user.
       📂 Use the `/root/persistent` folder to store your data and scripts.
+
+      📁 A FileBrowser is deployed next to the workspace and uses the same persistent storage. Open it from its own URL (the route named after your application with -filebrowser at the end) and log in with the user `admin` and the same password as the workspace.
+      The folders `source`, `results` and `scripts` are created automatically in the persistent storage, and are shared between the workspace and the FileBrowser.
+      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected and you can acknowledge it. The notice can appear again after a restart.
     iconClass: icon-ubuntu
     tags: ubuntu,vnc,fsl,ants,fmri,neuro,jupyter
     openshift.io/provider-display-name: Research Computing Support, UM
@@ -33,7 +37,7 @@ parameters:
     required: true
   - name: PASSWORD
     displayName: Password
-    description: Password for both the VNC Desktop and JupyterLab.
+    description: Password for both the VNC Desktop and JupyterLab (also used as the admin password of the FileBrowser).
     required: true
   - name: STORAGE_SIZE
     displayName: Storage Size
@@ -44,6 +48,11 @@ parameters:
     displayName: Docker Image
     description: The optimized integrated fMRI image.
     value: default-route-openshift-image-registry.apps.dsri.unimaas.nl/openshift/ubuntu-vnc-fmri:latest
+    required: true
+  - name: FILEBROWSER_IMAGE
+    displayName: FileBrowser Docker image
+    description: Docker image used for the FileBrowser
+    value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
     required: true
 
 objects:
@@ -145,6 +154,16 @@ objects:
           automountServiceAccountToken: false
           securityContext:
             runAsUser: 0
+          initContainers:
+          - name: init-dirs
+            image: busybox
+            command:
+            - sh
+            - -c
+            - mkdir -p /persistent/source /persistent/results /persistent/scripts && chmod -R 777 /persistent
+            volumeMounts:
+            - name: data
+              mountPath: /persistent
           containers:
           - name: "${APPLICATION_NAME}"
             image: "${APPLICATION_IMAGE}"
@@ -208,3 +227,123 @@ objects:
             emptyDir:
               medium: Memory
               sizeLimit: 2Gi    
+
+  # FileBrowser sharing the same persistent storage
+  - kind: ConfigMap
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser-config"
+      labels:
+        app: "${APPLICATION_NAME}"
+    data:
+      config.yaml: |
+        http:
+          port: 8080
+        server:
+          sources:
+            - path: "/persistent"
+              name: "Files"
+        auth:
+          methods:
+            password:
+              enabled: true
+
+  - kind: Service
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+    spec:
+      selector:
+        app: "${APPLICATION_NAME}-filebrowser"
+      ports:
+        - name: "8080-tcp"
+          protocol: TCP
+          port: 80
+          targetPort: 8080
+
+  - kind: Route
+    apiVersion: route.openshift.io/v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+    spec:
+      to:
+        kind: Service
+        name: "${APPLICATION_NAME}-filebrowser"
+      port:
+        targetPort: "8080-tcp"
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+
+  - kind: Deployment
+    apiVersion: apps/v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: "${APPLICATION_NAME}-filebrowser"
+      template:
+        metadata:
+          annotations:
+            io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+          labels:
+            app: "${APPLICATION_NAME}-filebrowser"
+            deployment: "${APPLICATION_NAME}-filebrowser"
+        spec:
+          runtimeClassName: selinux
+          serviceAccountName: anyuid
+          automountServiceAccountToken: false
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: "${APPLICATION_NAME}"
+            - name: config
+              configMap:
+                name: "${APPLICATION_NAME}-filebrowser-config"
+            - name: filebrowser-state
+              emptyDir: {}
+          containers:
+            - name: filebrowser
+              image: "${FILEBROWSER_IMAGE}"
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                runAsUser: 0
+              ports:
+                - containerPort: 8080
+                  protocol: TCP
+              env:
+                - name: FILEBROWSER_CONFIG
+                  value: /config/config.yaml
+                - name: FILEBROWSER_DATABASE_PATH
+                  value: /home/filebrowser/data/filebrowser.sqlite
+                - name: FILEBROWSER_ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      key: application-password
+                      name: "${APPLICATION_NAME}"
+              volumeMounts:
+                - name: data
+                  mountPath: /persistent
+                - name: config
+                  mountPath: /config
+                - name: filebrowser-state
+                  mountPath: /home/filebrowser/data
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                  ephemeral-storage: 1Gi
+                limits:
+                  cpu: '1'
+                  memory: 2Gi
+                  ephemeral-storage: 5Gi
