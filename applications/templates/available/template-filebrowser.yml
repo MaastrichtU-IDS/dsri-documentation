@@ -120,6 +120,16 @@ objects:
             - name: config
               configMap:
                 name: "${APPLICATION_NAME}-config"
+          initContainers:
+            - name: init-db
+              image: busybox
+              securityContext:
+                runAsUser: 0
+              command: ["sh", "-c", "touch /db/filebrowser.sqlite"]
+              volumeMounts:
+                - name: data
+                  mountPath: /db
+                  subPath: .filebrowser-db
           containers:
             - name: "${APPLICATION_NAME}"
               image: "${FILEBROWSER_IMAGE}"
