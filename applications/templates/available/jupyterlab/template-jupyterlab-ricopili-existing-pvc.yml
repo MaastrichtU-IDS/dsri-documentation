@@ -4,7 +4,7 @@ apiVersion: template.openshift.io/v1
 metadata:
   name: jupyterlab-ricopili-existing-pvc
   annotations:
-    openshift.io/display-name: JupyterLab with Ricopili on existing storage
+    openshift.io/display-name: JupyterLab with Ricopili on existing storage and FileBrowser
     description: |-
       Start a JupyterLab image with an R-kernel and Ricopoli tools installed as the `root` user, with an already existing Persistent Volume Claim (PVC). Find the list of PVC in Search > Resources > Persistent Volume Claim.
 
@@ -12,7 +12,12 @@ metadata:
 
       📂 Use the workspace (/root/persistent) of the web UI to store your data in the persistent storage automatically created
       You can find the persistent storage in the DSRI web UI, go to Administrator view > Storage > Persistent Volume Claims
-      
+
+      📂 A FileBrowser is co-deployed to manage your files via a web UI.
+      Login with admin and the same password you set for JupyterLab.
+      The storage is organised as /persistent/source, /persistent/results, /persistent/scripts.
+      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected and you can acknowledge it. The notice can appear again after a restart.
+
       🐳 Docker images, see https://github.com/MaastrichtU-IDS/jupyterlab/tree/main/ricopili & https://github.com/MaastrichtU-Library/rcs-docker-ricopili for more details.
       - Ricopili package:
       ghcr.io/maastrichtu-ids/jupyterlab:ricopili
@@ -41,7 +46,12 @@ parameters:
   required: true
 - name: PASSWORD
   displayName: Web UI Password
-  description: The password to access the web UI
+  description: The password to access the web UI (also used as the admin password of the FileBrowser)
+  required: true
+- name: FILEBROWSER_IMAGE
+  displayName: FileBrowser image
+  description: Docker image used for the FileBrowser.
+  value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
   required: true
 
 objects:
@@ -64,7 +74,7 @@ objects:
     type: ClusterIP
 
 - kind: Route
-  apiVersion: v1
+  apiVersion: route.openshift.io/v1
   metadata:
     name: ${APPLICATION_NAME}
     labels:
@@ -117,6 +127,13 @@ objects:
       spec:
         runtimeClassName: selinux
         serviceAccountName: anyuid
+        initContainers:
+        - name: init-dirs
+          image: busybox
+          command: ["sh", "-c", "mkdir -p /persistent/source /persistent/results /persistent/scripts && chmod -R 777 /persistent"]
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
         containers:
         - name: ${APPLICATION_NAME}
           image: ${APPLICATION_IMAGE}
@@ -152,3 +169,132 @@ objects:
         - name: data
           persistentVolumeClaim:
             claimName: ${PERSISTENT_VOLUME_CLAIM}
+
+# FileBrowser deployed alongside JupyterLab, on the same persistent storage
+- kind: ConfigMap
+  apiVersion: v1
+  metadata:
+    name: ${APPLICATION_NAME}-filebrowser-config
+    labels:
+      app: ${APPLICATION_NAME}
+      template: custom-workspace
+  data:
+    config.yaml: |
+      http:
+        port: 8080
+      server:
+        sources:
+          - path: "/persistent"
+            name: "Files"
+      auth:
+        methods:
+          password:
+            enabled: true
+
+- kind: Service
+  apiVersion: v1
+  metadata:
+    name: ${APPLICATION_NAME}-filebrowser
+    labels:
+      app: ${APPLICATION_NAME}
+      template: custom-workspace
+  spec:
+    ports:
+    - name: 80-tcp
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+    selector:
+      app: ${APPLICATION_NAME}-filebrowser
+      deployment: ${APPLICATION_NAME}-filebrowser
+    type: ClusterIP
+
+- kind: Route
+  apiVersion: route.openshift.io/v1
+  metadata:
+    name: ${APPLICATION_NAME}-filebrowser
+    labels:
+      app: ${APPLICATION_NAME}
+      template: custom-workspace
+  spec:
+    host: ''
+    to:
+      kind: Service
+      name: ${APPLICATION_NAME}-filebrowser
+      weight: 100
+    port:
+      targetPort: 80-tcp
+    tls:
+      termination: edge
+      insecureEdgeTerminationPolicy: Redirect
+
+- kind: Deployment
+  apiVersion: apps/v1
+  metadata:
+    name: ${APPLICATION_NAME}-filebrowser
+    labels:
+      app: ${APPLICATION_NAME}
+      template: custom-workspace
+  spec:
+    replicas: 1
+    strategy:
+      type: Recreate
+    selector:
+      matchLabels:
+        app: ${APPLICATION_NAME}-filebrowser
+        deployment: ${APPLICATION_NAME}-filebrowser
+    template:
+      metadata:
+        annotations:
+          io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+        labels:
+          app: ${APPLICATION_NAME}-filebrowser
+          deployment: ${APPLICATION_NAME}-filebrowser
+      spec:
+        runtimeClassName: selinux
+        serviceAccountName: anyuid
+        automountServiceAccountToken: false
+        containers:
+        - name: filebrowser
+          image: ${FILEBROWSER_IMAGE}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+          env:
+          - name: FILEBROWSER_CONFIG
+            value: /config/config.yaml
+          - name: FILEBROWSER_DATABASE_PATH
+            value: /home/filebrowser/data/filebrowser.sqlite
+          - name: FILEBROWSER_ADMIN_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                key: application-password
+                name: ${APPLICATION_NAME}
+          ports:
+          - containerPort: 8080
+            protocol: TCP
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
+          - name: config
+            mountPath: /config
+          - name: filebrowser-state
+            mountPath: /home/filebrowser/data
+          resources:
+            limits:
+              cpu: '1'
+              memory: 2Gi
+              ephemeral-storage: 5Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 1Gi
+        volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: ${PERSISTENT_VOLUME_CLAIM}
+        - name: config
+          configMap:
+            name: ${APPLICATION_NAME}-filebrowser-config
+        - name: filebrowser-state
+          emptyDir: {}
