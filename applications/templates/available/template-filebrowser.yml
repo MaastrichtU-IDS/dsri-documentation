@@ -6,16 +6,15 @@ metadata:
   annotations:
     openshift.io/display-name: File Browser for existing storage
     description: |-
-      Deploy a filebrowser on your persistent volume. This will provide a web UI to upload and download data to your DSRI persistent volume.
+      Deploy a FileBrowser on your persistent volume. This will provide a web UI to upload and download data to your persistent volume.
 
-      You need to hash the password first, use this docker command on your laptop to generate the password (replace yourpassword by your password), then double each $ to escape them:
-      docker run filebrowser/filebrowser hash yourpassword
-
-      🔑 Default credentials are
+      🔑 Login with:
       - login: admin
-      - password: browsemeplease
+      - password: the password you set when starting this template
 
-      📂 Note that we use the `/srv` folder in the container (workspace of the Filebrowser UI) to access the data in the existing persistent storage
+      📂 The existing persistent storage is shown in the web UI as the Files source (mounted at /filebrowser in the container).
+
+      ℹ️ FileBrowser starts with a new internal database each time the pod restarts, so you may see a notice about it. Your files on the persistent storage are not affected.
     iconClass: icon-load-balancer
     tags: filebrowser,storage
     openshift.io/provider-display-name: Research Computing Support, UM
@@ -23,7 +22,7 @@ metadata:
     openshift.io/support-url: https://maastrichtu-ids.github.io/dsri-documentation/help
 labels:
   template: filebrowser
-message: The filebrowser has been deployed with default login/password (admin/admin). Change it in the Filebrowser web UI settings at the first login.
+message: The filebrowser has been deployed. Login with admin and the password you provided.
 
 parameters:
   - name: APPLICATION_NAME
@@ -31,10 +30,9 @@ parameters:
     description: Must be without spaces (use -), and unique in the project.
     value: filebrowser
     required: true
-  - name: APPLICATION_PASSWORD
+  - name: PASSWORD
     displayName: Application password
-    description: Provide the password as a hash (default value is browsemeplease) to login with admin in the filebrowser
-    value: $$2a$$10$$1q1DVy.Cz3e5566.UPJT8eeexDspJ4sI8qZR6TfyHvA/7NH0beKY.
+    description: Password to login with the admin user in the filebrowser.
     required: true
   - name: STORAGE_NAME
     displayName: Storage name
@@ -45,6 +43,11 @@ parameters:
     displayName: Storage folder
     description: Path to the folder used to store your application data in the the Persistent Volume Claim (leave empty to use the root folder of the storage)
     required: false
+  - name: FILEBROWSER_IMAGE
+    displayName: FileBrowser image
+    description: Docker image used for the filebrowser.
+    value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
+    required: true
 
 objects:
   - kind: Service
@@ -60,7 +63,7 @@ objects:
         - name: "80-tcp"
           protocol: TCP
           port: 80
-          targetPort: 80
+          targetPort: 8080
 
   - kind: Route
     apiVersion: route.openshift.io/v1
@@ -77,6 +80,15 @@ objects:
       tls:
         termination: edge
         insecureEdgeTerminationPolicy: Redirect
+   
+  - kind: Secret
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}"
+      labels:
+        app: "${APPLICATION_NAME}"
+    stringData:
+      application-password: "${PASSWORD}"
 
   - kind: Deployment
     apiVersion: apps/v1
@@ -106,18 +118,38 @@ objects:
             - name: data
               persistentVolumeClaim:
                 claimName: "${STORAGE_NAME}"
+            - name: config
+              configMap:
+                name: "${APPLICATION_NAME}-config"
+            - name: filebrowser-state
+              emptyDir: {}
           containers:
             - name: "${APPLICATION_NAME}"
-              image: ghcr.io/maastrichtu-ids/filebrowser:v2.11.0
+              image: "${FILEBROWSER_IMAGE}"
               imagePullPolicy: IfNotPresent
-              args: ["--password", "${APPLICATION_PASSWORD}"]
+              securityContext:
+                runAsUser: 0
+              env:
+                - name: FILEBROWSER_CONFIG
+                  value: /config/config.yaml
+                - name: FILEBROWSER_DATABASE_PATH
+                  value: /home/filebrowser/data/filebrowser.sqlite
+                - name: FILEBROWSER_ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      key: application-password
+                      name: "${APPLICATION_NAME}"
               ports:
-                - containerPort: 80
+                - containerPort: 8080
                   protocol: TCP
               volumeMounts:
                 - name: data
-                  mountPath: "/srv"
+                  mountPath: /filebrowser
                   subPath: "${STORAGE_FOLDER}"
+                - name: config
+                  mountPath: /config
+                - name: filebrowser-state
+                  mountPath: /home/filebrowser/data
               resources:
                 requests:
                   cpu: 100m
@@ -127,3 +159,22 @@ objects:
                   cpu: '1'
                   memory: 2Gi
                   ephemeral-storage: 50Gi
+
+  - kind: ConfigMap
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}-config"
+      labels:
+        app: "${APPLICATION_NAME}"
+    data:
+      config.yaml: |
+        http:
+          port: 8080
+        server:
+          sources:
+            - path: "/filebrowser"
+              name: "Files"
+        auth:
+          methods:
+            password:
+              enabled: true
