@@ -13,9 +13,8 @@ metadata:
       - password: the password you set when starting this template
 
       📂 The existing persistent storage is shown in the web UI as the Files source (mounted at /filebrowser in the container).
-      
-      ℹ️ On your first login you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected, you can acknowledge it, and the notice does not appear again after a restart.
-    
+
+      ℹ️ On your first login you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected and you can acknowledge it. The notice can appear again after a restart.
     iconClass: icon-load-balancer
     tags: filebrowser,storage
     openshift.io/provider-display-name: Research Computing Support, UM
@@ -81,7 +80,7 @@ objects:
       tls:
         termination: edge
         insecureEdgeTerminationPolicy: Redirect
-   
+
   - kind: Secret
     apiVersion: v1
     metadata:
@@ -122,6 +121,8 @@ objects:
             - name: config
               configMap:
                 name: "${APPLICATION_NAME}-config"
+            - name: filebrowser-state
+              emptyDir: {}
           containers:
             - name: "${APPLICATION_NAME}"
               image: "${FILEBROWSER_IMAGE}"
@@ -147,9 +148,8 @@ objects:
                   subPath: "${STORAGE_FOLDER}"
                 - name: config
                   mountPath: /config
-                - name: data
+                - name: filebrowser-state
                   mountPath: /home/filebrowser/data
-                  subPath: .filebrowser-db
               resources:
                 requests:
                   cpu: 100m
