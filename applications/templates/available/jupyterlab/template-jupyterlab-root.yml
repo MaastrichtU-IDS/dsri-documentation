@@ -35,8 +35,8 @@ metadata:
 
       📂 A FileBrowser is co-deployed to manage your files via a web UI.
       Login with admin and the same password you set for JupyterLab.
-      The storage is organised as /persistent/source, /persistent/results, /persistent/scripts.      
-      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected, you can acknowledge it, and the notice does not appear again after a restart.
+      The storage is organised as /persistent/source, /persistent/results, /persistent/scripts.
+      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected and you can acknowledge it. The notice can appear again after a restart.
 
       🗑️ Use this command with your application name to delete completely your application and its persistent volumes:
       oc delete all,pvc,secret,configmaps,serviceaccount,rolebinding --selector app=$APPLICATION_NAME
@@ -326,6 +326,8 @@ objects:
             - name: config
               configMap:
                 name: "${APPLICATION_NAME}-filebrowser-config"
+            - name: filebrowser-state
+              emptyDir: {}
           containers:
             - name: filebrowser
               image: "${FILEBROWSER_IMAGE}"
@@ -350,9 +352,8 @@ objects:
                   mountPath: /persistent
                 - name: config
                   mountPath: /config
-                - name: data
+                - name: filebrowser-state
                   mountPath: /home/filebrowser/data
-                  subPath: .filebrowser-db
               resources:
                 requests:
                   cpu: 100m
