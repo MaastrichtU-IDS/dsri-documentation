@@ -14,6 +14,8 @@ metadata:
 
       📂 The existing persistent storage is shown in the web UI as the Files source (mounted at /filebrowser in the container).
       
+      ℹ️ On your first login you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected, you can acknowledge it, and the notice does not appear again after a restart.
+    
     iconClass: icon-load-balancer
     tags: filebrowser,storage
     openshift.io/provider-display-name: Research Computing Support, UM
@@ -120,16 +122,6 @@ objects:
             - name: config
               configMap:
                 name: "${APPLICATION_NAME}-config"
-          initContainers:
-            - name: init-db
-              image: busybox
-              securityContext:
-                runAsUser: 0
-              command: ["sh", "-c", "touch /db/filebrowser.sqlite"]
-              volumeMounts:
-                - name: data
-                  mountPath: /db
-                  subPath: .filebrowser-db
           containers:
             - name: "${APPLICATION_NAME}"
               image: "${FILEBROWSER_IMAGE}"
