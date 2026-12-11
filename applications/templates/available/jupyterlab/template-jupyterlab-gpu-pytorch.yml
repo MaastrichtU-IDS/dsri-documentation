@@ -22,13 +22,18 @@ metadata:
       Feel free to check how the GPU images are built and to customize them for your project:
       https://github.com/MaastrichtU-IDS/jupyterlab      
       
+      📂 A FileBrowser is co-deployed to manage your files via a web UI.
+      Login with admin and the same password (token) you set for JupyterLab.
+      The storage is organised as /persistent/source, /persistent/results, /persistent/scripts.
+      ℹ️ On your first login on FileBrowser you may see a notice that "a new database was created on startup". This is expected: it is FileBrowser creating its own small settings database. Your files are not affected and you can acknowledge it. The notice can appear again after a restart.
+
       🗑️
       Use this command with your application name to delete completely your application
       and its persistent volumes:
       oc delete all,pvc,secret,configmaps,serviceaccount,rolebinding
       --selector app=$APPLICATION_NAME
     iconClass: icon-python
-    openshift.io/display-name: JupyterLab with PyTorch on GPU
+    openshift.io/display-name: JupyterLab with PyTorch on GPU and FileBrowser
     openshift.io/documentation-url: https://maastrichtu-ids.github.io/dsri-documentation/docs/deploy-on-gpu
     openshift.io/provider-display-name: Research Computing Support, UM
     openshift.io/support-url: https://maastrichtu-ids.github.io/dsri-documentation/help
@@ -57,7 +62,7 @@ parameters:
 
 #Custom parameters 
 - name: JUPYTER_TOKEN
-  description: The password, aka. token, to access the notebook
+  description: The password, aka. token, to access the notebook (also used as the admin password of the FileBrowser)
   displayName: Notebook password
   required: true
 - name: GIT_NAME
@@ -75,6 +80,11 @@ parameters:
   displayName: Image pull policy
   required: true
   value: Always
+- name: FILEBROWSER_IMAGE
+  description: Docker image used for the FileBrowser.
+  displayName: FileBrowser image
+  required: true
+  value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
 
 objects:
 - kind: PersistentVolumeClaim
@@ -161,6 +171,13 @@ objects:
           deployment: "${APPLICATION_NAME}"
       spec:
         runtimeClassName: selinux
+        initContainers:
+        - name: init-dirs
+          image: busybox
+          command: ["sh", "-c", "mkdir -p /persistent/source /persistent/results /persistent/scripts && chmod -R 777 /persistent"]
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
         containers:
         - env:
           - name: JUPYTER_TOKEN
@@ -207,3 +224,127 @@ objects:
           emptyDir:
             medium: Memory
             sizeLimit: 8Gi
+
+# FileBrowser deployed alongside JupyterLab, on the same persistent storage
+- kind: ConfigMap
+  apiVersion: v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser-config"
+    labels:
+      app: "${APPLICATION_NAME}"
+  data:
+    config.yaml: |
+      http:
+        port: 8080
+      server:
+        sources:
+          - path: "/persistent"
+            name: "Files"
+      auth:
+        methods:
+          password:
+            enabled: true
+
+- kind: Service
+  apiVersion: v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    ports:
+    - name: 80-tcp
+      port: 80
+      protocol: TCP
+      targetPort: 8080
+    selector:
+      app: "${APPLICATION_NAME}-filebrowser"
+      deployment: "${APPLICATION_NAME}-filebrowser"
+
+- kind: Route
+  apiVersion: route.openshift.io/v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    host: ''
+    port:
+      targetPort: 80-tcp
+    tls:
+      insecureEdgeTerminationPolicy: Redirect
+      termination: edge
+    to:
+      kind: Service
+      name: "${APPLICATION_NAME}-filebrowser"
+      weight: 100
+
+- kind: Deployment
+  apiVersion: apps/v1
+  metadata:
+    name: "${APPLICATION_NAME}-filebrowser"
+    labels:
+      app: "${APPLICATION_NAME}"
+  spec:
+    replicas: 1
+    strategy:
+      type: Recreate
+    selector:
+      matchLabels:
+        app: "${APPLICATION_NAME}-filebrowser"
+        deployment: "${APPLICATION_NAME}-filebrowser"
+    template:
+      metadata:
+        annotations:
+          io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+        labels:
+          app: "${APPLICATION_NAME}-filebrowser"
+          deployment: "${APPLICATION_NAME}-filebrowser"
+      spec:
+        runtimeClassName: selinux
+        serviceAccountName: anyuid
+        automountServiceAccountToken: false
+        containers:
+        - name: filebrowser
+          image: "${FILEBROWSER_IMAGE}"
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            runAsUser: 0
+          env:
+          - name: FILEBROWSER_CONFIG
+            value: /config/config.yaml
+          - name: FILEBROWSER_DATABASE_PATH
+            value: /home/filebrowser/data/filebrowser.sqlite
+          - name: FILEBROWSER_ADMIN_PASSWORD
+            valueFrom:
+              secretKeyRef:
+                key: application-password
+                name: "${APPLICATION_NAME}"
+          ports:
+          - containerPort: 8080
+            protocol: TCP
+          volumeMounts:
+          - name: data
+            mountPath: /persistent
+          - name: config
+            mountPath: /config
+          - name: filebrowser-state
+            mountPath: /home/filebrowser/data
+          resources:
+            limits:
+              cpu: '1'
+              memory: 2Gi
+              ephemeral-storage: 5Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+              ephemeral-storage: 1Gi
+        volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: "${APPLICATION_NAME}"
+        - name: config
+          configMap:
+            name: "${APPLICATION_NAME}-filebrowser-config"
+        - name: filebrowser-state
+          emptyDir: {}
