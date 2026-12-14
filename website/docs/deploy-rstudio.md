@@ -7,9 +7,15 @@ RStudio is an integrated development environment for R. On the DSRI it runs as a
 
 ## Deploy
 
-Find the **RStudio** template in the [DSRI Catalog](https://console.dsri.unimaas.nl/catalog/) (make sure the **Templates** checkbox is checked) and instantiate it. You will need to set a **password** to access the UI. The username will always be `root`.
+Find the **RStudio** template in the [DSRI Catalog](https://console.dsri.unimaas.nl/catalog/) (make sure the **Templates** checkbox is checked) and instantiate it. You will need to set a **password** to access the UI, which is also used to log in to the Filebrowser. The username will always be `root`.
 
 If you need Bioconductor packages for genomics or single-cell RNA sequencing analysis, use the **Bioconductor with RStudio** template instead. It includes Bioconductor 3.21 with R 4.5.2 pre-installed. Everything else works the same way.
+
+:::info Filebrowser included
+
+A Filebrowser is started next to your RStudio, on the same storage. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password as your RStudio. The folders `source`, `results` and `scripts` in `/root/persistent` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+:::
 
 ## Persistent storage
 
