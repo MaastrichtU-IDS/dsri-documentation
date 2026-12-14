@@ -14,7 +14,7 @@ There are 2 ways to use it:
 
 :::caution
 
-The standalone Filebrowser can only be deployed on an **existing** Persistent Volume Claim. Make sure you have one before deploying. Contact the DSRI team at [rcs-ub@maastrichtuniversity.nl](mailto:rcs-ub@maastrichtuniversity.nl) if you need one created.
+The standalone Filebrowser can only be deployed on an **existing** Persistent Volume Claim. Make sure you have one before deploying. 
 
 :::
 
