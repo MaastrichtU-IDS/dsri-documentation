@@ -45,6 +45,14 @@ You can easily deploy your GPU workspace from the DSRI catalog:
 
 Access the workspace from the route created (the small arrow at the top right of your application bubble in the Topology page).
 
+:::info Filebrowser included
+
+The GPU templates also start a Filebrowser next to your workspace, on the same storage, so you can upload and download data without using the GPU. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password (token) as your workspace. The folders `source`, `results` and `scripts` in the persistent folder are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+When you enable or disable the GPU below, patch the deployment of your **workspace** (for example `jupyterlab-gpu`), not the one ending with `-filebrowser`. The Filebrowser never needs a GPU.
+
+:::
+
 ### Prepare the workspace
 
 You can now add your code and data in the persistent folder to be fully prepared when you will get access to the GPUs.

@@ -9,10 +9,16 @@ JupyterLab is an interactive web-based environment for data science and scientif
 
 Find the **JupyterLab** template in the [DSRI Catalog](https://console.dsri.unimaas.nl/catalog/) (make sure the **Templates** checkbox is checked) and instantiate it with the following parameters:
 
-- **Password** to access the notebook
+- **Password** to access the notebook (also used to log in to the Filebrowser)
 - **Docker image** to use (see available images below)
 - **Git repository URL** (optional) - will be automatically cloned at startup; if a `requirements.txt` is present, packages will be installed automatically with `pip`
 - **Git username and email** to automatically configure git
+
+:::info Filebrowser included
+
+A Filebrowser is started next to your JupyterLab, on the same storage. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password as your JupyterLab. The folders `source`, `results` and `scripts` in `/home/jovyan/work/persistent` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+:::
 
 ## Persistent storage
 

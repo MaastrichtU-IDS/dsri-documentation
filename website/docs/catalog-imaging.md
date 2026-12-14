@@ -9,7 +9,13 @@ title: Imaging Software
 
 ### Deploy
 
-Find the **CellProfiler** template in the [DSRI Catalog](https://console.dsri.unimaas.nl/catalog/) (make sure the **Templates** checkbox is checked) and instantiate it. The template uses the [official CellProfiler image](https://hub.docker.com/r/cellprofiler/cellprofiler) from DockerHub.
+Find the **CellProfiler** template in the [DSRI Catalog](https://console.dsri.unimaas.nl/catalog/) (make sure the **Templates** checkbox is checked)  and instantiate it with a **password** for the Filebrowser (see below). The template uses the [official CellProfiler image](https://hub.docker.com/r/cellprofiler/cellprofiler) from DockerHub.
+
+:::info Filebrowser included
+
+The template also starts a Filebrowser next to CellProfiler, on the same storage, so you can upload and download your images and results from the browser. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the password you set when instantiating. The folders `source`, `results` and `scripts` in `/usr/local/src` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+:::
 
 ### Persistent storage
 

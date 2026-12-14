@@ -20,12 +20,11 @@ The amount of objects might seem overwhelming at first, but this is what it take
 
 All DSRI application templates follow a standardized **backbone structure** with these essential components:
 
-1. **ImageStream** - Docker image management
-2. **PersistentVolumeClaim** - Data storage
-3. **Service** - Internal network exposure
-4. **Route** - External HTTPS access
-5. **Secret** - Secure password storage
-6. **Deployment** - Container orchestration
+1. **PersistentVolumeClaim** - Data storage
+2. **Service** - Internal network exposure
+3. **Route** - External HTTPS access
+4. **Secret** - Secure password storage
+5. **Deployment** - Container orchestration
 
 This structure makes it easy to create new templates by starting with the backbone and customizing only what's needed.
 
@@ -82,37 +81,14 @@ You can add custom parameters specific to your application below these standard 
 
 **Objects deployed when instantiate this template (to start an application):**
 
-### 1. ImageStream
-
-Imports and manages the Docker image. Setting `importPolicy: scheduled: true` auto-checks for new versions (use cautiously to avoid DockerHub rate limits):
-
-```yaml
-objects:
-  - kind: ImageStream
-    apiVersion: image.openshift.io/v1
-    metadata:
-      name: "${APPLICATION_NAME}"
-      labels:
-        app: "${APPLICATION_NAME}"
-    spec:
-      lookupPolicy:
-        local: true
-      tags:
-        - name: latest
-          from:
-            kind: DockerImage
-            name: ${APPLICATION_IMAGE}
-          importPolicy:
-            scheduled: false
-```
-
-### 2. PersistentVolumeClaim
+### 1. PersistentVolumeClaim
 
 Creates persistent storage to preserve data across restarts. Files outside persistent volumes are lost when pods restart.
 
 The backbone uses `ocs-storagecluster-cephfs` as the storage class.
 
 ```yaml
+objects:
   - kind: PersistentVolumeClaim
     apiVersion: v1
     metadata:
@@ -128,7 +104,7 @@ The backbone uses `ocs-storagecluster-cephfs` as the storage class.
       storageClassName: ocs-storagecluster-cephfs
 ```
 
-### 3. Service
+### 2. Service
 
 Exposes the application port on the project network. **Important:** Ensure `port` and `targetPort` match the `containerPort` in your Deployment.
 
@@ -149,7 +125,7 @@ Exposes the application port on the project network. **Important:** Ensure `port
           targetPort: 8080
 ```
 
-### 4. Route
+### 3. Route
 
 Generates a public URL (`APPLICATION_NAME-PROJECT_ID.dsri.maastrichtuniversity.nl`) with automatic HTTPS.
 
@@ -171,7 +147,7 @@ Generates a public URL (`APPLICATION_NAME-PROJECT_ID.dsri.maastrichtuniversity.n
         insecureEdgeTerminationPolicy: Redirect
 ```
 
-### 5. Secret
+### 4. Secret
 
 Stores sensitive data like passwords.
 
@@ -186,7 +162,7 @@ Stores sensitive data like passwords.
       application-password: "${PASSWORD}"
 ```
 
-### 6. Deployment
+### 5. Deployment
 
 Defines how to run the application. Uses `Recreate` strategy to properly restart containers (or `RollingUpdate` for zero-downtime updates).
 
@@ -364,24 +340,6 @@ parameters:
 
 objects:
 
-  - kind: ImageStream
-    apiVersion: image.openshift.io/v1
-    metadata:
-      name: "${APPLICATION_NAME}"
-      labels:
-        app: "${APPLICATION_NAME}"
-        template: vscode-root-dynamic
-    spec:
-      lookupPolicy:
-        local: true
-      tags:
-        - name: latest
-          from:
-            kind: DockerImage
-            name: ${APPLICATION_IMAGE}
-          importPolicy:
-            scheduled: false
-
   - kind: PersistentVolumeClaim
     apiVersion: v1
     metadata:
@@ -500,6 +458,176 @@ objects:
 
 You can add this to your project catalog via **+Add** > **YAML** in the DSRI web UI.
 
+## Add a FileBrowser (optional)
+
+Most DSRI workspace templates also start a [Filebrowser](/docs/deploy-filebrowser) next to the application, on the same storage, so users can upload and download files from their browser. It is added to the backbone with 3 changes: a parameter, an init container in the application pod, and 4 more objects.
+
+### 1. Add the image parameter
+
+```yaml
+  - name: FILEBROWSER_IMAGE
+    displayName: FileBrowser Docker image
+    description: Docker image used for the FileBrowser
+    value: ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0
+    required: true
+```
+
+### 2. Create the standard folders
+
+Add an init container to the **application** pod (next to `containers:`). It creates the folders `source`, `results` and `scripts` in the persistent storage before the application starts:
+
+```yaml
+          initContainers:
+            - name: init-dirs
+              image: busybox
+              command:
+                - sh
+                - -c
+                - mkdir -p /persistent/source /persistent/results /persistent/scripts && chmod -R 777 /persistent
+              volumeMounts:
+                - name: data
+                  mountPath: /persistent
+```
+
+### 3. Add the FileBrowser objects
+
+Add a ConfigMap (settings), a Service, a Route and a Deployment for the Filebrowser. It mounts the same PersistentVolumeClaim as the application, and uses the password of the application Secret for the `admin` user:
+
+<details>
+<summary>Click to expand the FileBrowser objects</summary>
+
+```yaml
+  - kind: ConfigMap
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser-config"
+      labels:
+        app: "${APPLICATION_NAME}"
+    data:
+      config.yaml: |
+        http:
+          port: 8080
+        server:
+          sources:
+            - path: "/persistent"
+              name: "Files"
+        auth:
+          methods:
+            password:
+              enabled: true
+
+  - kind: Service
+    apiVersion: v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+    spec:
+      selector:
+        app: "${APPLICATION_NAME}-filebrowser"
+      ports:
+        - name: "8080-tcp"
+          protocol: TCP
+          port: 80
+          targetPort: 8080
+
+  - kind: Route
+    apiVersion: route.openshift.io/v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+    spec:
+      to:
+        kind: Service
+        name: "${APPLICATION_NAME}-filebrowser"
+      port:
+        targetPort: "8080-tcp"
+      tls:
+        termination: edge
+        insecureEdgeTerminationPolicy: Redirect
+
+  - kind: Deployment
+    apiVersion: apps/v1
+    metadata:
+      name: "${APPLICATION_NAME}-filebrowser"
+      labels:
+        app: "${APPLICATION_NAME}"
+    spec:
+      replicas: 1
+      strategy:
+        type: Recreate
+      selector:
+        matchLabels:
+          app: "${APPLICATION_NAME}-filebrowser"
+      template:
+        metadata:
+          annotations:
+            io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
+          labels:
+            app: "${APPLICATION_NAME}-filebrowser"
+            deployment: "${APPLICATION_NAME}-filebrowser"
+        spec:
+          runtimeClassName: selinux
+          serviceAccountName: anyuid
+          automountServiceAccountToken: false
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: "${APPLICATION_NAME}"
+            - name: config
+              configMap:
+                name: "${APPLICATION_NAME}-filebrowser-config"
+            - name: filebrowser-state
+              emptyDir: {}
+          containers:
+            - name: filebrowser
+              image: "${FILEBROWSER_IMAGE}"
+              imagePullPolicy: IfNotPresent
+              securityContext:
+                runAsUser: 0
+              ports:
+                - containerPort: 8080
+                  protocol: TCP
+              env:
+                - name: FILEBROWSER_CONFIG
+                  value: /config/config.yaml
+                - name: FILEBROWSER_DATABASE_PATH
+                  value: /home/filebrowser/data/filebrowser.sqlite
+                - name: FILEBROWSER_ADMIN_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      key: application-password
+                      name: "${APPLICATION_NAME}"
+              volumeMounts:
+                - name: data
+                  mountPath: /persistent
+                - name: config
+                  mountPath: /config
+                - name: filebrowser-state
+                  mountPath: /home/filebrowser/data
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                  ephemeral-storage: 1Gi
+                limits:
+                  cpu: '1'
+                  memory: 2Gi
+                  ephemeral-storage: 5Gi
+```
+
+</details>
+
+Points to keep in mind:
+
+- **Labels:** the FileBrowser objects have `app: "${APPLICATION_NAME}"` in their `metadata`, so the delete command of the template (`--selector app=$APPLICATION_NAME`) removes them too. But the **pod** labels and the Service selector use `app: "${APPLICATION_NAME}-filebrowser"`, so the Service of your application never sends traffic to the Filebrowser pod.
+- **Same PVC:** the `data` volume must use the same `claimName` as the application. In a template for existing storage, use the PVC parameter.
+- **Root user:** `runAsUser: 0` lets the Filebrowser read files created by any user in the workspace. It needs `serviceAccountName: anyuid`, like the application.
+- **Password:** there is no separate parameter, the Filebrowser reuses `application-password` from the application Secret. If the application has no password, add a `PASSWORD` parameter and a Secret.
+- **Database:** the Filebrowser keeps its small settings database in an `emptyDir`, so it is temporary. Users can see a notice "a new database was created on startup" on first login and after a restart. Mention it in the template description, see the [Filebrowser documentation](/docs/deploy-filebrowser#first-login-and-restarts).
+- **Databases and shared volumes:** if the storage also holds files that users should not see (such as a database), mount only a subfolder in the Filebrowser with `subPath: filebrowser`, and create the folders in that subfolder.
+
 ## Build Your Own Template
 
 To create a template for a new application:
@@ -511,6 +639,7 @@ To create a template for a new application:
 5. **Add custom parameters**: Include any application-specific variables
 6. **Customize environment variables**: Add any additional env vars your application needs
 7. **Set resource limits**: Adjust CPU and memory based on your application's requirements
+8. **Add a FileBrowser** (optional): see [Add a FileBrowser](#add-a-filebrowser-optional)
 
 ### Quick Customization Checklist
 
@@ -520,6 +649,7 @@ To create a template for a new application:
 - [ ] Default parameter values
 - [ ] Application-specific environment variables
 - [ ] Resource requests and limits
+- [ ] FileBrowser added (or deliberately left out)
 - [ ] Remove unused components (e.g., `dshm` volume if not needed)
 
 ## Advanced Features

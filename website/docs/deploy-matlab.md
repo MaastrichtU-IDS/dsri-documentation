@@ -22,6 +22,13 @@ Once the pod is running, you can access Matlab through two routes visible when c
 
 - The `matlab` route - access the Matlab desktop UI directly in your browser. This is the recommended option.
 - The `matlab-vnc` route - access Matlab using a VNC client. Only use this if you know what you are doing.
+- The `matlab-filebrowser` route - the Filebrowser, to upload and download files (see below).
+
+:::info Filebrowser included
+
+A Filebrowser is started next to your Matlab, on the same storage. Log in with `admin` and the same password as your Matlab. The folders `source`, `results` and `scripts` in `/home/matlab/persistent` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+:::
 
 ## Persistent storage
 

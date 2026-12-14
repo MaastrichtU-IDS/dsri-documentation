@@ -124,6 +124,10 @@ export default function Applications(): JSX.Element {
         </p>
       </div>
 
+      <p style={{ fontSize: 'inherit', color: 'var(--ifm-font-color-base)', margin: '0 0 1.5rem', lineHeight: 1.7 }}>
+        Most workspaces also start a <a href="/docs/deploy-filebrowser" style={{ fontWeight: 600 }}>Filebrowser</a> next to your application, on the same storage, so you can upload and download files from your browser.
+      </p>
+
       <p style={{ fontSize: 'inherit', color: 'var(--ifm-font-color-base)', margin: '0 0 1.5rem', fontWeight: '600' }}>
         The following templates and applications are available on the DSRI:
       </p>

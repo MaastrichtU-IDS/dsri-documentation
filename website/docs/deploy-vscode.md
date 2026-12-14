@@ -7,7 +7,13 @@ Visual Studio Code server is a browser-based version of VS Code that runs as a c
 
 ## Deploy
 
-Find the **VisualStudio Code server** template in the [DSRI Catalog](https://console.dsri.unimaas.nl/catalog/) (make sure the **Templates** checkbox is checked) and instantiate it with a password of your choice.
+Find the **VisualStudio Code server** template in the [DSRI Catalog](https://console.dsri.unimaas.nl/catalog/) (make sure the **Templates** checkbox is checked) and instantiate it with a password of your choice. The same password is also used to log in to the Filebrowser.
+
+:::info Filebrowser included
+
+A Filebrowser is started next to your VS Code, on the same storage. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password as your VS Code. The folders `source`, `results` and `scripts` in `/home/coder/project` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+:::
 
 ## Persistent storage
 
