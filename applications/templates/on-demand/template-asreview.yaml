@@ -16,7 +16,7 @@ metadata:
 labels:
   template: template-asreview
   app: ${APP_NAME}
- 
+
 parameters:
   - name: APP_NAME
     displayName: Application name
@@ -36,7 +36,7 @@ parameters:
     displayName: PostgreSQL storage size
     value: 5Gi
     required: true
- 
+
   # Custom parameters
   - name: ASREVIEW_EMAIL_1
     displayName: Email user 1
@@ -111,7 +111,7 @@ parameters:
     description: Model training runs in this pod; upstream recommends ~8Gi for production
     value: 4Gi
     required: true
- 
+
 objects:
   # ---------------------------------------------------------------------------
   # Persistent storage
@@ -126,8 +126,8 @@ objects:
       resources:
         requests:
           storage: ${POSTGRES_STORAGE_SIZE}
-      storageClassName: ocs-storagecluster-ceph-rbd
- 
+      storageClassName: ocs-storagecluster-cephfs
+
   - kind: PersistentVolumeClaim
     apiVersion: v1
     metadata:
@@ -139,7 +139,7 @@ objects:
         requests:
           storage: ${ASREVIEW_STORAGE_SIZE}
       storageClassName: ocs-storagecluster-cephfs
- 
+
   # ---------------------------------------------------------------------------
   # Services
   # ---------------------------------------------------------------------------
@@ -156,7 +156,7 @@ objects:
           protocol: TCP
           port: 5432
           targetPort: 5432
- 
+
   - kind: Service
     apiVersion: v1
     metadata:
@@ -170,7 +170,7 @@ objects:
           protocol: TCP
           port: 5006
           targetPort: 5006
- 
+
   - kind: Service
     apiVersion: v1
     metadata:
@@ -184,7 +184,7 @@ objects:
           protocol: TCP
           port: 80
           targetPort: 80
- 
+
   # ---------------------------------------------------------------------------
   # Routes
   # ---------------------------------------------------------------------------
@@ -204,7 +204,7 @@ objects:
       tls:
         termination: edge
         insecureEdgeTerminationPolicy: Redirect
- 
+
   - kind: Route
     apiVersion: route.openshift.io/v1
     metadata:
@@ -220,7 +220,7 @@ objects:
       tls:
         termination: edge
         insecureEdgeTerminationPolicy: Redirect
- 
+
   # ---------------------------------------------------------------------------
   # Secrets and config
   # ---------------------------------------------------------------------------
@@ -232,7 +232,7 @@ objects:
     stringData:
       username: "asreview_user"
       database: "asreview"
- 
+
   - kind: Secret
     apiVersion: v1
     metadata:
@@ -247,7 +247,7 @@ objects:
       password-3: ${ASREVIEW_PASSWORD_3}
       email-4: ${ASREVIEW_EMAIL_4}
       password-4: ${ASREVIEW_PASSWORD_4}
- 
+
   - kind: ConfigMap
     apiVersion: v1
     metadata:
@@ -255,12 +255,12 @@ objects:
     data:
       asreview_config.toml: |
         DEBUG = false
- 
+
         # Served over HTTPS via the edge-terminated route
         SESSION_COOKIE_SECURE = true
         REMEMBER_COOKIE_SECURE = true
         SESSION_COOKIE_SAMESITE = "Lax"
- 
+
   # ---------------------------------------------------------------------------
   # Secret generator: creates <app-name>-generated (keys + Postgres password)
   # ---------------------------------------------------------------------------
@@ -268,7 +268,7 @@ objects:
     apiVersion: v1
     metadata:
       name: ${APP_NAME}-secret-generator
- 
+
   - kind: Role
     apiVersion: rbac.authorization.k8s.io/v1
     metadata:
@@ -277,7 +277,7 @@ objects:
       - apiGroups: [""]
         resources: ["secrets"]
         verbs: ["create"]
- 
+
   - kind: RoleBinding
     apiVersion: rbac.authorization.k8s.io/v1
     metadata:
@@ -289,7 +289,7 @@ objects:
     subjects:
       - kind: ServiceAccount
         name: ${APP_NAME}-secret-generator
- 
+
   - kind: Job
     apiVersion: batch/v1
     metadata:
@@ -299,10 +299,13 @@ objects:
       ttlSecondsAfterFinished: 200
       template:
         metadata:
+          annotations:
+            io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
           labels:
             app: ${APP_NAME}
             component: secret-generator
         spec:
+          runtimeClassName: selinux
           serviceAccountName: ${APP_NAME}-secret-generator
           restartPolicy: OnFailure
           securityContext:
@@ -354,7 +357,7 @@ objects:
                   cpu: 200m
                   memory: 128Mi
                   ephemeral-storage: 256Mi
- 
+
   # ---------------------------------------------------------------------------
   # Deployments
   # ---------------------------------------------------------------------------
@@ -374,10 +377,13 @@ objects:
           component: postgres
       template:
         metadata:
+          annotations:
+            io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
           labels:
             app: ${APP_NAME}
             component: postgres
         spec:
+          runtimeClassName: selinux
           volumes:
             - name: data
               persistentVolumeClaim:
@@ -433,7 +439,7 @@ objects:
                   cpu: '1'
                   memory: 1Gi
                   ephemeral-storage: 2Gi
- 
+
   - kind: Deployment
     apiVersion: apps/v1
     metadata:
@@ -450,10 +456,13 @@ objects:
           component: asreview
       template:
         metadata:
+          annotations:
+            io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: 'true'
           labels:
             app: ${APP_NAME}
             component: asreview
         spec:
+          runtimeClassName: selinux
           serviceAccountName: anyuid
           volumes:
             - name: projects
@@ -623,7 +632,7 @@ objects:
                   cpu: ${ASREVIEW_CPU_LIMIT}
                   memory: ${ASREVIEW_MEMORY_LIMIT}
                   ephemeral-storage: 10Gi
- 
+
   # FileBrowser: only the persistent/ folder of the shared (RWX) PVC
   - kind: Deployment
     apiVersion: apps/v1
