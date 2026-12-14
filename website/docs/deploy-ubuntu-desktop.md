@@ -19,6 +19,12 @@ Login credentials:
 - **Username**: `root`
 - **Password**: the password you set when instantiating the template
 
+:::info Filebrowser included
+
+A Filebrowser is started next to your desktop, on the same storage, so you can upload and download files from the browser without using the desktop. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password as your desktop. Note that the username is `admin` for the Filebrowser, and `root` for the desktop. The folders `source`, `results` and `scripts` in `/root/persistent` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+:::
+
 ## Persistent storage
 
 Use the `/root/persistent` folder to store your data. Files kept in this directory survive pod restarts.
