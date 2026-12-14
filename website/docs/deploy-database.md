@@ -153,7 +153,11 @@ A successful connection returns `HTTP/1.1 200 OK`.
 
 ### Ontotext GraphDB
 
-Find and instantiate the **Ontotext GraphDB** template in the DSRI Catalog. No manual build required. The template uses a pre-built image ready to deploy directly.
+Find and instantiate the **Ontotext GraphDB** template in the DSRI Catalog. No manual build required. The template uses a pre-built image ready to deploy directly. 
+
+:::info Filebrowser included
+The template also starts a Filebrowser next to GraphDB, to upload and download files (for example data to import). Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the password you set for the **Filebrowser** when instantiating. GraphDB itself has its own login, which you enable inside GraphDB. The Filebrowser only shows the `filebrowser` folder (`/opt/graphdb/home/filebrowser` in the GraphDB container), not the database files. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+:::
 
 :::info
 If you have an enterprise license, you can point the template's image parameter at the official DockerHub image instead. For the free edition, note that as of GraphDB 11, Ontotext requires requesting a separate free license before the database will start: see the [GraphDB Free download page](https://www.ontotext.com/products/graphdb/) for details. The image used by default in this template predates that requirement.
