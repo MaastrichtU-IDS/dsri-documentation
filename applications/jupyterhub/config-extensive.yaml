@@ -11,7 +11,6 @@ hub:
       authenticator_class: dummy 
 #
 # --- Option A: shared password 
-#    JupyterHub:
 #      authenticator_class: shared-password
 #    SharedPasswordAuthenticator:
 #      user_password: a-shared-secret-password                 # min. 8 characters
@@ -23,7 +22,6 @@ hub:
 #        - user1
 #
 # --- Option B: GitHub OAuth
-#    JupyterHub:
 #      authenticator_class: github
 #    GitHubOAuthenticator:
 #      client_id: your-client-id
@@ -46,9 +44,20 @@ hub:
   resources:
     requests: {cpu: 200m, memory: 512Mi, ephemeral-storage: 256Mi}
     limits:   {cpu: "1",  memory: 1Gi,   ephemeral-storage: 1Gi}
+  db:
+    pvc:
+      storageClassName: ocs-storagecluster-cephfs
+  annotations:
+    io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: "true"
+  extraPodSpec:
+    runtimeClassName: selinux
 
 proxy:
+  annotations:
+    io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: "true"
   chp:
+    extraPodSpec:
+      runtimeClassName: selinux
     containerSecurityContext:
       runAsUser: null
       runAsGroup: null
@@ -69,10 +78,22 @@ scheduling:
     enabled: false
   userPlaceholder:
     enabled: false
+  corePods:
+    tolerations: []
+    nodeAffinity:
+      matchNodePurpose: ignore
+  userPods:
+    tolerations: []
+    nodeAffinity:
+      matchNodePurpose: ignore
 
 singleuser:
   uid: null
   fsGid: null
+  extraAnnotations:
+    io.kubernetes.cri-o.TrySkipVolumeSELinuxLabel: "true"
+  extraPodConfig:
+    runtimeClassName: selinux
   cloudMetadata:
     blockWithIptables: false
   networkPolicy:
