@@ -50,7 +50,7 @@ const fields: Field[] = [
   {
     id: 'password', group: 'common', label: 'Password', required: true, value: '••••••••••',
     help: 'The password to access the web UI.',
-    details: <>The password you use to log in. In some templates it is called <em>Notebook password</em> or <em>token</em>. RStudio always uses the username <code>root</code>, as shown in the template description on the right of the form. In Ubuntu desktops it is also the password of your user. In templates without a web interface of their own, such as CellProfiler, it is the password of the co-deployed <strong>FileBrowser</strong>.</>,
+    details: <>The password you use to log in. In some templates it is called <em>Notebook password</em> or <em>token</em>. RStudio always uses the username <code>root</code>, as shown in the template description on the right of the form. In Ubuntu desktops it is also the password of your user. In workspaces that include a <strong>Filebrowser</strong> it is also the password of the Filebrowser, with the username <code>admin</code>. In templates without a web interface of their own, such as CellProfiler, Trinity RNA-Seq or GraphDB, it is only the password of the Filebrowser. Use at least 6 characters.</>,
   },
 
   // Optional and shared
@@ -87,6 +87,12 @@ const fields: Field[] = [
     usedIn: 'JupyterLab GPU',
   },
   {
+    id: 'filebrowser-image', group: 'shared', label: 'FileBrowser Docker image', required: true, value: 'ghcr.io/maastrichtu-library/filebrowser:quantum-2.1.0',
+    help: 'Docker image used for the FileBrowser.',
+    details: <>The image of the Filebrowser that is started next to your workspace. Keep the default.</>,
+    usedIn: 'Templates with a Filebrowser',
+  },
+  {
     id: 'openblas', group: 'shared', label: 'Number of threads for OpenBLAS', required: false, value: '1',
     help: 'Leave empty for the default of 64.',
     details: <>Limits the number of threads OpenBLAS uses for matrix operations in R. Restricting it can make computations faster. Set it to the number of CPU cores you actually use.</>,
@@ -107,9 +113,9 @@ const fields: Field[] = [
     usedIn: 'MATLAB',
   },
   {
-    id: 'filebrowser-password', group: 'specific', label: 'Application password', required: true, value: '$2a$10$1q1DVy.Cz3e…',
-    help: 'Provide the password as a hash.',
-    details: <>Filebrowser expects a bcrypt hash of the password, not the password itself. The default hash logs you in as <code>admin</code> with the password <code>browsemeplease</code>. Change it if your data is sensitive.</>,
+    id: 'filebrowser-password', group: 'specific', label: 'Application password', required: true, value: '••••••••••',
+    help: 'The password to log in to the Filebrowser.',
+    details: <>The password you use to log in to Filebrowser, with the username <code>admin</code>. Write it as plain text, there is no need to hash it. There is no default password. Use at least 6 characters.</>,
     usedIn: 'Filebrowser',
   },
   {
