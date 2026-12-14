@@ -14,6 +14,20 @@ If you require access to the **Integrated Ubuntu fMRI Workstation**, **Freesurfe
 
 :::
 
+:::info Filebrowser included
+
+All the workspaces below also start a Filebrowser next to your workspace, on the same storage, so you can upload and download your data from the browser. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password as your workspace. The folders `source`, `results` and `scripts` in the persistent folder are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+
+| Workspace | Persistent folder |
+| --- | --- |
+| Ubuntu VNC for fMRI Preprocessing | `/root/persistent` |
+| JupyterLab with FreeSurfer | `/workspace/persistent` |
+| JupyterLab with FSL | `/home/jovyan/work/persistent` |
+| JupyterLab with ANTs | `/root/persistent` |
+| Ubuntu with HALFpipe | `/root/persistent` (Ubuntu), `/home/fmriprep/data` (HALFpipe) |
+
+:::
+
 ## Ubuntu VNC for fMRI Preprocessing
 A complete **Ubuntu 22.04 LTS** desktop environment pre-loaded with FSL, ANTs, and JupyterLab. Perfect for interactive fMRI preprocessing workflows that require both scripting and visualization.
 
