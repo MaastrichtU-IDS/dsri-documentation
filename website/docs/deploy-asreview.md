@@ -26,7 +26,7 @@ Find the **ASReview LAB** template in the [DSRI Catalog](https://console.dsri.un
 
 :::info Filebrowser included
 
-A Filebrowser is started next to your JupyterLab, on the same storage. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password as your JupyterLab. The folders `source`, `results` and `scripts` in `/home/jovyan/work/persistent` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
+A Filebrowser is started next to your ASReview LAB, on the same storage. Its URL is the one of your application with `-filebrowser` added to the name. Log in with `admin` and the same password as your JupyterLab. The folders `source`, `results` and `scripts` in `/home/jovyan/work/persistent` are shared with it. See the [Filebrowser documentation](/docs/deploy-filebrowser) for details.
 
 :::
 
