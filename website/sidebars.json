@@ -49,6 +49,7 @@
         "openshift-load-data",
         "openshift-storage",
         "copy-data-between-projects",
+        "openshift-s3-buckets",
         "openshift-delete-services"
       ]
     },
