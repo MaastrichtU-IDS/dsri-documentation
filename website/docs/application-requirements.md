@@ -25,7 +25,7 @@ Below you'll find each rule, what it means for you, and why we have it:
 
 Every container needs a CPU and memory request and limit. The request is what you normally need, and the limit is the most your container is allowed to use. If your container uses more memory than its limit, it is stopped and restarted.
 
-One container can request at most 32 CPU cores and 64 GB of memory, and its limits can go up to 80 CPU cores and 256 GB of memory.
+One container can request up to 32 CPU cores and 64 GB of memory, and its limits can go up to 80 CPU cores and 256 GB of memory.
 
 For example, this container normally uses 1 CPU and 4 GB of memory, but may go up to 4 CPUs and 8 GB:
 
@@ -53,7 +53,7 @@ If you work with large files or data you want to keep, use the persistent volume
 
 When you create a persistent volume claim, set the storage class to `ocs-storagecluster-cephfs`. Please always set the storage class yourself: if you leave it empty, the block storage class is picked by default and your volume will be refused.
 
-## A persistent volume can be at most 10 TiB
+## A persistent volume can be up to 10 TiB
 
 One persistent volume claim can ask for up to 10 TiB of storage. If your project needs more than that, contact us and we'll look at the options with you.
 
@@ -65,7 +65,9 @@ If you only use our templates, you can skip this part, because they already have
 
 Every Job must set `ttlSecondsAfterFinished`, so it is deleted automatically some time after it finishes.
 
-A project can also have at most 50 Jobs that haven't finished successfully, and this includes Jobs that failed. If you hit this limit, delete the failed Jobs you no longer need, and you can start new ones again.
+## Up to 50 unfinished Jobs per project
+
+A project can also have up to 50 Jobs that haven't finished successfully, and this includes Jobs that failed. If you hit this limit, delete the failed Jobs you no longer need, and you can start new ones again.
 
 ## You can't choose which node your work runs on
 
