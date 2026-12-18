@@ -1,7 +1,7 @@
 ---
-id: application-requirements
-title: Rules for applications and jobs on the DSRI
-sidebar_label: Rules for applications and jobs
+id: project-rules
+title: Rules for your DSRI project
+sidebar_label: Project rules
 ---
 
 The DSRI is shared by many people, so we have a few rules for what you can run and how. They are checked automatically every time you create something in your project. If what you create breaks one of these rules, it won't be created, and you'll get an error message telling you what is wrong.
