@@ -12,6 +12,7 @@ In short:
 - Use CephFS for persistent volumes, up to 10 TiB each.
 - Add the SELinux setting to your own Deployments and Jobs.
 - Let finished Jobs clean themselves up.
+- Keep fewer than 50 unfinished Jobs per project.
 - Let the cluster choose where your pods run.
 - Use Deployments, not DeploymentConfigs.
 
@@ -19,7 +20,7 @@ In short:
 Workspaces started from the DSRI templates already follow these rules, so you don't need to change anything. This page matters most when you write your own YAML.
 :::
 
-Below you'll find each rule, what it means for you, and why we have it:
+Below you can find each rule and what it means for you.
 
 ## CPU and memory must be set
 
@@ -47,7 +48,7 @@ We ask for this so the cluster knows where your work fits, and so one applicatio
 
 Every container also needs a request and limit for ephemeral storage. This is the local disk space your container uses. It is wiped when the container restarts. You can use up to 50 GB per container.
 
-If you work with large files or data you want to keep, use the persistent volume.
+If you work with large files or data you want to keep, use a persistent volume.
 
 ## Persistent volumes must use CephFS
 
