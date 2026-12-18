@@ -67,7 +67,7 @@ Every Job must set `ttlSecondsAfterFinished`, so it is deleted automatically som
 
 ## Up to 50 unfinished Jobs per project
 
-A project can also have up to 50 Jobs that haven't finished successfully, and this includes Jobs that failed. If you hit this limit, delete the failed Jobs you no longer need, and you can start new ones again.
+A project can have up to 50 Jobs that haven't finished successfully, and this includes Jobs that failed. If you hit this limit, delete the failed Jobs you no longer need, and you can start new ones again.
 
 ## You can't choose which node your work runs on
 
