@@ -6,6 +6,16 @@ slug: /
 
 The **DSRI** (*Data Science Research Infrastructure*) is a cluster of servers for deploying workspaces and applications for data science. Workspaces run in Docker containers orchestrated by Kubernetes and are accessible via an auto-generated URL.
 
+:::caution Think before you (let AI) do the work
+
+Whether you write your own code, use a coding assistant or let an AI agent help you, please think about what you do. Keep an eye on what your tools are doing and do not let AI agents work without supervision. Lately we have seen more stability issues and extra load on the shared cluster and filesystem.
+
+Before you run anything on the cluster, make sure you understand what it does and that it follows our rules and documentation. If you do not understand what a tool is doing, stop it and ask us for help. Please do not just forward a long AI answer or a complete chat.
+
+**Be a good neighbour. You are responsible for what happens under your account, even when AI does the work.**
+
+:::
+
 ### Video introduction
 
 <video width="100%" controls>
