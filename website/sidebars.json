@@ -115,6 +115,7 @@
       "label": "Advanced Deployment",
       "items": [
         "anatomy-of-an-application",
+        "project-rules",
         "guide-dockerfile-to-openshift",
         "guide-jobs-on-openshift",
         "deploy-from-docker",
